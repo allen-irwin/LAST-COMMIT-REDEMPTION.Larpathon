@@ -6,6 +6,7 @@ A GTA-inspired, open-world **3D browser game** built from scratch in Three.js fo
 
 **Live Demo:** [https://allen-irwin.github.io/Larpathon-devpost-game/](https://allen-irwin.github.io/Larpathon-devpost-game/)  
 **Repository:** [https://github.com/allen-irwin/Larpathon-devpost-game](https://github.com/allen-irwin/Larpathon-devpost-game)
+**Video Demo:** [https://youtu.be/CxRmcKkaqV0]
 
 ---
 
