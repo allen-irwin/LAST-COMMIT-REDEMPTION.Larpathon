@@ -97,6 +97,12 @@
   <div id="speed-lines"></div>
   <div id="popup-layer"></div>
   <div id="world-labels" class="fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
+  <div id="waypoint-marker" class="hidden fixed z-15 pointer-events-none -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+    <div id="waypoint-arrow" class="text-4xl leading-none text-amber-300 drop-shadow-[0_2px_8px_rgba(245,158,11,0.9)]">◆</div>
+    <div class="mt-0.5 rounded-full bg-black/75 border border-amber-300/70 px-2 py-0.5 text-[9px] font-mono font-black text-amber-100 whitespace-nowrap">
+      <span id="waypoint-name">NEXT</span> <span class="text-cyan-300">·</span> <span id="waypoint-distance">0m</span>
+    </div>
+  </div>
 
   <!-- Letterbox Bars for Cinematic Story Beats -->
   <div id="lb-top" class="letterbox-bar"></div>
@@ -402,6 +408,31 @@
     </div>
   </div>
 
+  <!-- ===================== AI SLOP STORE ===================== -->
+  <div id="modal-ai-slop" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-md w-full border border-violet-400/60">
+      <div class="flex items-start justify-between mb-1">
+        <div>
+          <div class="font-gta text-3xl text-violet-300 leading-none">AI SLOP</div>
+          <div class="text-[10px] font-mono text-fuchsia-200 mt-1">BUY COMPUTE. SHIP FASTER. ASK QUESTIONS LATER.</div>
+        </div>
+        <div class="text-[10px] font-mono text-amber-300">WALLET: <b id="ai-wallet">₹450</b></div>
+      </div>
+      <div class="grid gap-2 mt-4">
+        <div class="rounded-2xl border border-cyan-400/40 bg-cyan-500/10 p-3 flex items-center justify-between gap-3">
+          <div><div class="font-black text-white">Claude Pro</div><div class="text-[10px] text-slate-300">Deep thinking • +8 XP</div></div>
+          <button id="buy-claude" class="px-3 py-2 rounded-xl bg-cyan-400 text-slate-950 font-mono font-black text-xs cursor-pointer hover:bg-cyan-300">₹199</button>
+        </div>
+        <div class="rounded-2xl border border-violet-400/40 bg-violet-500/10 p-3 flex items-center justify-between gap-3">
+          <div><div class="font-black text-white">Codex Pro</div><div class="text-[10px] text-slate-300">Code generation • +15 XP</div></div>
+          <button id="buy-codex" class="px-3 py-2 rounded-xl bg-violet-400 text-slate-950 font-mono font-black text-xs cursor-pointer hover:bg-violet-300">₹299</button>
+        </div>
+      </div>
+      <div id="ai-shop-msg" class="min-h-[1.2rem] mt-3 text-center text-[11px] font-mono text-amber-300"></div>
+      <button id="ai-shop-close" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-mono text-slate-300 cursor-pointer">LEAVE AI SLOP</button>
+    </div>
+  </div>
+
   <!-- ===================== MINI-GAME: SCENE 3 INTERNSHIP COUNTER ===================== -->
   <div id="modal-apps" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
     <div class="gta-glass rounded-3xl p-5 max-w-sm w-full border border-amber-400/50 text-center">
@@ -537,7 +568,8 @@
         zeptoStreak: 0, techGamesWon: 0, yogaSessions: 0,
         flags: {
           arguedWithHOD: false, bailedRohan: false, chasedAnanya: false,
-          teamBoundaries: false, boundaryMode: false, impressedTara: false, zeptoUnlocked: false
+          teamBoundaries: false, boundaryMode: false, impressedTara: false, zeptoUnlocked: false,
+          claudePro: false, codexPro: false
         },
         finished: false
       };
@@ -549,7 +581,7 @@
     /*************************************************************************
      * 3. THREE.JS BENGALURU OPEN-WORLD & MULTI-FLOOR ARCHITECTURE
      *************************************************************************/
-    let renderer, scene, camera, worldGroup, endingGroup, groundMesh;
+    let renderer, scene, camera, worldGroup, endingGroup, groundMesh, waypointGroup, waypointLine;
     let hemiLight, sunLight, fogObj;
     let aarav, vikram, sharma, rohan, ananya, kabir, tara, maya, visionCone;
     let scooterGroup, scooterActive = false, scooterSpeed = 0;
@@ -557,6 +589,10 @@
     let vehicles = [], pedestrians = [], serverLEDs = [], portals = [], labelAnchors = [];
     let keys = {}, touchDirs = { up: false, down: false, left: false, right: false };
     let walkTarget = null, playerVelY = 0, playerOnGround = true;
+    // The player can jump on any floor. Keep the floor currently being stood on
+    // instead of deriving it from the falling Y position (which can round down
+    // to the ground when landing on the 2F platform).
+    let playerFloorY = 3.2;
     let yawOffset = 0, isRightDragging = false, lastDragX = 0;
     let gameMode = 'title'; // 'title', 'play', 'story', 'minigame', 'ending'
     let nearInteract = null, sharmaCD = 0;
@@ -589,23 +625,31 @@
       const pants = new THREE.MeshStandardMaterial({ color: cfg.pants || 0x1e293b, roughness: 0.8 });
       const hairM = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x15151a, roughness: 0.85 });
 
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.24), pants); legL.position.set(-0.15, 0.31, 0); legL.castShadow = true;
-      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.24), pants); legR.position.set(0.15, 0.31, 0); legR.castShadow = true;
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.34), shirt); torso.position.y = 0.96; torso.castShadow = true;
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.56, 0.17), shirt); armL.position.set(-0.39, 0.98, 0); armL.castShadow = true;
-      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.56, 0.17), shirt); armR.position.set(0.39, 0.98, 0); armR.castShadow = true;
+      // Limb groups pivot from the joints. The old meshes rotated around their
+      // centers, which made arms and legs clip through the torso while walking.
+      const makeLimb = (w, h, d, material, x, y) => {
+        const joint = new THREE.Group(); joint.position.set(x, y, 0);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+        mesh.position.y = -h / 2; mesh.castShadow = true; mesh.receiveShadow = true;
+        joint.add(mesh); body.add(joint); return joint;
+      };
+      const legL = makeLimb(0.22, 0.62, 0.24, pants, -0.15, 0.62);
+      const legR = makeLimb(0.22, 0.62, 0.24, pants, 0.15, 0.62);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.34), shirt); torso.position.y = 0.96; torso.castShadow = true; torso.receiveShadow = true;
+      const armL = makeLimb(0.17, 0.56, 0.17, shirt, -0.39, 1.24);
+      const armR = makeLimb(0.17, 0.56, 0.17, shirt, 0.39, 1.24);
       body.add(legL, legR, torso, armL, armR);
 
       if (cfg.bag) {
         const bag = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.24), new THREE.MeshStandardMaterial({ color: 0x334155 }));
-        bag.position.set(0, 0.96, -0.26); body.add(bag);
+        bag.position.set(0, 0.96, -0.26); bag.castShadow = true; bag.receiveShadow = true; body.add(bag);
       }
 
       const head = new THREE.Group(); head.position.y = 1.56;
-      head.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.42), skin));
-      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.46), hairM); hair.position.y = 0.22; head.add(hair);
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 12), skin); face.scale.set(0.9, 1.05, 0.86); face.castShadow = true; face.receiveShadow = true; head.add(face);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 10), hairM); hair.scale.set(1, 0.55, 0.95); hair.position.y = 0.2; hair.castShadow = true; head.add(hair);
       if (cfg.ponytail) {
-        const pt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.18), hairM); pt.position.set(0, -0.04, -0.26); head.add(pt);
+        const pt = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), hairM); pt.scale.set(0.8, 1.5, 0.8); pt.position.set(0, -0.04, -0.26); pt.castShadow = true; head.add(pt);
       }
       const eyeM = new THREE.MeshBasicMaterial({ color: 0x0f172a });
       const eL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), eyeM); eL.position.set(-0.1, 0.02, 0.215);
@@ -694,6 +738,31 @@
 
       worldGroup = new THREE.Group(); scene.add(worldGroup);
       endingGroup = new THREE.Group(); endingGroup.visible = false; scene.add(endingGroup);
+      waypointGroup = new THREE.Group();
+      const waypointBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.07, 0.22, 3.4, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.7, depthTest: false })
+      );
+      waypointBeam.position.y = 1.7;
+      const waypointRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.9, 0.08, 10, 28),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.95, depthTest: false })
+      );
+      waypointRing.rotation.x = Math.PI / 2;
+      const waypointArrow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.42, 0.75, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.95, depthTest: false })
+      );
+      waypointArrow.position.y = 3.45;
+      waypointGroup.add(waypointBeam, waypointRing, waypointArrow);
+      waypointGroup.visible = false;
+      waypointGroup.traverse(n => { n.renderOrder = 20; });
+      scene.add(waypointGroup);
+      waypointLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0.05, 0)]),
+        new THREE.LineDashedMaterial({ color: 0xfacc15, dashSize: 0.45, gapSize: 0.28, linewidth: 2, transparent: true, opacity: 0.75, depthTest: false })
+      );
+      waypointLine.visible = false; waypointLine.renderOrder = 19; scene.add(waypointLine);
 
       buildBengaluruCity();
 
@@ -763,6 +832,28 @@
         addBox(worldGroup, 8.2, 0.4, 6.2, 0x38bdf8, x, h - 1.5, z, 0x38bdf8);
       });
 
+      // Reusable 3D facade logo: a thick sign panel plus a lit brand face.
+      const makeBuildingLogo = (label, sublabel, background, accent, w = 4.6, h = 1.35) => {
+        const sign = new THREE.Group();
+        addBox(sign, w + 0.18, h + 0.18, 0.18, 0x020617, 0, 0, 0, accent, 0.35);
+        const logoCanvas = document.createElement('canvas');
+        logoCanvas.width = 1024; logoCanvas.height = 360;
+        const ctx = logoCanvas.getContext('2d');
+        ctx.fillStyle = `#${background.toString(16).padStart(6, '0')}`; ctx.fillRect(0, 0, 1024, 360);
+        ctx.fillStyle = `#${accent.toString(16).padStart(6, '0')}`;
+        ctx.fillRect(0, 0, 18, 360); ctx.fillRect(1006, 0, 18, 360);
+        ctx.fillStyle = '#ffffff'; ctx.font = `900 ${label.length > 12 ? 86 : 112}px Arial, sans-serif`; ctx.textBaseline = 'middle';
+        ctx.fillText(label, 42, 145);
+        ctx.fillStyle = '#dbeafe'; ctx.font = '700 32px Arial, sans-serif'; ctx.fillText(sublabel, 46, 270);
+        ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.75; ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(900, 70); ctx.lineTo(950, 130); ctx.lineTo(900, 190); ctx.lineTo(950, 250); ctx.stroke();
+        const tex = new THREE.CanvasTexture(logoCanvas); tex.colorSpace = THREE.SRGBColorSpace;
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+        face.position.z = 0.1; sign.add(face);
+        sign.traverse(n => { n.castShadow = true; n.renderOrder = 8; });
+        return sign;
+      };
+
       // ================================================================
       // 1. MULTI-FLOOR PG BUILDING (at x=-9, z=-9) — G / 2F Room / R Terrace
       // ================================================================
@@ -771,17 +862,31 @@
       addBox(worldGroup, 9.6, 0.3, 8.2, 0x334155, pgX, 0.15, pgZ);
       addBox(worldGroup, 9.6, 3.0, 0.35, 0x475569, pgX, 1.65, pgZ - 3.9);
       addBox(worldGroup, 0.35, 3.0, 8.2, 0x475569, pgX - 4.6, 1.65, pgZ);
+      addBox(worldGroup, 0.42, 3.0, 0.42, 0x64748b, pgX - 3.9, 1.65, pgZ + 3.55);
+      addBox(worldGroup, 0.42, 3.0, 0.42, 0x64748b, pgX + 3.9, 1.65, pgZ + 3.55);
+      addBox(worldGroup, 3.2, 0.8, 0.65, 0x5c3a21, pgX, 0.62, pgZ - 2.4); // Lobby reception
+      addBox(worldGroup, 2.8, 0.08, 3.2, 0x0ea5e9, pgX, 0.34, pgZ + 0.8, 0x0284c7); // Lobby runner
+      addBox(worldGroup, 2.4, 1.2, 0.55, 0x1e40af, pgX - 2.4, 0.72, pgZ + 2.4); // Lobby sofa
+      addBox(worldGroup, 2.4, 1.2, 0.55, 0x1e40af, pgX + 2.4, 0.72, pgZ + 2.4);
       // Floor 1 (y=3.2): Aarav's PG Room (open front!)
       addBox(worldGroup, 9.6, 0.3, 8.2, 0x1e293b, pgX, 3.2, pgZ);
       addBox(worldGroup, 9.6, 3.0, 0.35, 0x334155, pgX, 4.7, pgZ - 3.9);
       addBox(worldGroup, 0.35, 3.0, 8.2, 0x334155, pgX - 4.6, 4.7, pgZ);
+      addBox(worldGroup, 5.2, 0.06, 4.3, 0x172554, pgX, 3.38, pgZ + 0.3); // Room rug
       addBox(worldGroup, 2.2, 0.55, 1.2, 0x38bdf8, pgX - 2.6, 3.6, pgZ - 2.4); // Bed
       addBox(worldGroup, 2.4, 0.8, 1.1, 0x5c3a21, pgX + 1.5, 3.7, pgZ - 2.6); // Study desk
       addBox(worldGroup, 0.85, 0.55, 0.1, 0x0ea5e9, pgX + 1.5, 4.35, pgZ - 2.7, 0x0284c7); // Laptop glow
+      addBox(worldGroup, 1.0, 1.8, 0.45, 0x7c3aed, pgX + 3.5, 4.25, pgZ + 2.7); // Wardrobe
+      addBox(worldGroup, 0.35, 0.5, 0.35, 0xfacc15, pgX - 1.1, 4.0, pgZ - 2.55, 0xf59e0b); // Bedside lamp
+      addBox(worldGroup, 2.2, 1.2, 0.08, 0x38bdf8, pgX - 1.4, 4.8, pgZ - 3.7, 0x0284c7); // Window
       // Floor 2 (y=6.4): PG Terrace
       addBox(worldGroup, 9.8, 0.35, 8.4, 0x475569, pgX, 6.4, pgZ);
       addBox(worldGroup, 9.8, 0.75, 0.25, 0x64748b, pgX, 6.9, pgZ - 4.0);
+      addBox(worldGroup, 0.25, 0.75, 8.4, 0x64748b, pgX - 4.7, 6.9, pgZ);
+      addBox(worldGroup, 0.25, 0.75, 8.4, 0x64748b, pgX + 4.7, 6.9, pgZ);
       addBox(worldGroup, 1.6, 1.7, 1.6, 0x1e293b, pgX - 3.2, 7.4, pgZ - 2.6); // Water tank
+      addBox(worldGroup, 1.4, 0.5, 1.4, 0x16a34a, pgX + 2.1, 6.85, pgZ + 2.4); // Terrace planter
+      addBox(worldGroup, 1.4, 0.5, 1.4, 0x16a34a, pgX + 3.7, 6.85, pgZ + 2.4);
       for (let fx = pgX - 4; fx <= pgX + 4; fx += 2) addBox(worldGroup, 0.2, 0.2, 0.2, 0xfef08a, fx, 8.4, pgZ + 3.8, 0xf59e0b);
       addBox(worldGroup, 3.6, 0.75, 0.2, 0x0f172a, pgX, 6.9, pgZ + 4.15, 0x38bdf8); // Sign
 
@@ -793,17 +898,28 @@
       addBox(worldGroup, 10.6, 0.3, 8.2, 0x475569, csX, 0.15, csZ);
       addBox(worldGroup, 10.6, 3.0, 0.35, 0x64748b, csX, 1.65, csZ - 3.9);
       addBox(worldGroup, 0.35, 3.0, 8.2, 0x64748b, csX + 5.1, 1.65, csZ);
+      addBox(worldGroup, 0.5, 3.0, 0.5, 0x94a3b8, csX - 4.4, 1.65, csZ + 3.55);
+      addBox(worldGroup, 0.5, 3.0, 0.5, 0x94a3b8, csX + 4.4, 1.65, csZ + 3.55);
+      addBox(worldGroup, 5.8, 0.08, 1.5, 0x7c3aed, csX, 0.34, csZ + 1.8, 0x4c1d95); // Corridor runner
+      for (let lx = csX - 3.4; lx <= csX + 3.4; lx += 1.7) addBox(worldGroup, 0.9, 1.6, 0.18, 0x0f172a, lx, 0.95, csZ - 3.55); // Lockers
       // Floor 1 (y=3.2): Project Lab & Library
       addBox(worldGroup, 10.6, 0.3, 8.2, 0x1e293b, csX, 3.2, csZ);
       addBox(worldGroup, 10.6, 3.0, 0.35, 0x475569, csX, 4.7, csZ - 3.9);
+      addBox(worldGroup, 6.2, 0.06, 4.5, 0x0f766e, csX, 3.38, csZ + 0.2); // Lab floor zone
       addBox(worldGroup, 3.8, 0.75, 1.2, 0x334155, csX - 1.5, 3.7, csZ - 1.5); // Lab table
       addBox(worldGroup, 0.8, 0.55, 0.1, 0x10b981, csX - 2.3, 4.35, csZ - 1.6, 0x10b981);
       addBox(worldGroup, 0.8, 0.55, 0.1, 0x38bdf8, csX - 0.7, 4.35, csZ - 1.6, 0x38bdf8);
       addBox(worldGroup, 1.4, 2.2, 0.6, 0x78350f, csX + 3.2, 4.45, csZ - 3.2); // Bookshelf
+      addBox(worldGroup, 3.0, 1.5, 0.1, 0x111827, csX - 0.8, 5.0, csZ - 3.7, 0x38bdf8); // Lab whiteboard
+      addBox(worldGroup, 1.0, 0.7, 1.0, 0x475569, csX + 3.5, 3.8, csZ + 2.4); // Printer station
       // Floor 2 (y=6.4): Sharma's Cabin & Placement Cell
       addBox(worldGroup, 10.6, 0.3, 8.2, 0x334155, csX, 6.4, csZ);
       addBox(worldGroup, 10.6, 3.0, 0.35, 0x991b1b, csX, 7.9, csZ - 3.9);
       addBox(worldGroup, 2.6, 0.85, 1.3, 0x5c3a21, csX, 7.0, csZ - 1.8); // Interview desk
+      addBox(worldGroup, 5.8, 0.06, 4.8, 0x451a03, csX, 6.58, csZ + 0.2); // Cabin rug
+      addBox(worldGroup, 0.9, 0.7, 0.9, 0x7c2d12, csX - 2.2, 6.95, csZ - 1.8); // Visitor chair
+      addBox(worldGroup, 0.9, 0.7, 0.9, 0x7c2d12, csX + 2.2, 6.95, csZ - 1.8);
+      addBox(worldGroup, 2.4, 1.3, 0.12, 0xef4444, csX, 8.65, csZ - 3.7, 0x991b1b); // Cabin window
       addBox(worldGroup, 4.8, 0.8, 0.2, 0x0f172a, csX, 9.6, csZ + 4.0, 0xef4444); // CSE sign
 
       // ================================================================
@@ -847,10 +963,37 @@
       addTree(33, 9, true); addTree(22, 16, true);
 
       // ================================================================
-      // 7. ZEPTO DARK STORE (at x=27, z=-9) + FILLER BUILDINGS
+      // 7. AI SLOP MARKET (standalone AI subscription store at x=0, z=27)
+      // ================================================================
+      addBox(worldGroup, 10.4, 5.2, 7.0, 0x312e81, 0, 2.6, 27, 0x7c3aed, 0.3);
+      addBox(worldGroup, 10.8, 0.3, 7.4, 0x0f172a, 0, 5.25, 27, 0x8b5cf6);
+      addBox(worldGroup, 0.45, 5.0, 0.45, 0xa78bfa, -4.7, 2.5, 23.55, 0xc4b5fd);
+      addBox(worldGroup, 0.45, 5.0, 0.45, 0xa78bfa, 4.7, 2.5, 23.55, 0xc4b5fd);
+      addBox(worldGroup, 3.2, 2.2, 0.25, 0x020617, 0, 1.25, 23.48, 0x22d3ee); // Shop display
+      addBox(worldGroup, 0.9, 2.5, 0.9, 0x111827, -2.8, 1.25, 23.1, 0x38bdf8); // Compute terminal
+      addBox(worldGroup, 0.9, 2.5, 0.9, 0x111827, 2.8, 1.25, 23.1, 0xa78bfa);
+
+      // ================================================================
+      // 8. ZEPTO DARK STORE (at x=27, z=-9) + FILLER BUILDINGS
       // ================================================================
       addBox(worldGroup, 8.2, 4.4, 6.4, 0x4c1d95, 27, 2.2, -9, 0x5b21b6);
       addBox(worldGroup, 4.2, 0.9, 0.2, 0x0f172a, 27, 4.6, -5.75, 0x10b981); // Zepto sign
+      const zeptoFacadeLogo = makeBuildingLogo('ZEPTO', '10-MIN DELIVERY', 0x16a34a, 0xfacc15, 4.8, 1.7);
+      zeptoFacadeLogo.position.set(27, 3.05, -5.78); worldGroup.add(zeptoFacadeLogo);
+
+      // Branded signs for every major destination, mounted on the front facade.
+      [
+        ['PG HOUSE', 'STUDENT LIVING', 0x1e3a8a, 0x38bdf8, -9, 4.85, -4.72],
+        ['CSE DEPT', 'CODE. BUILD. SHIP.', 0x7f1d1d, 0xf87171, 9, 4.85, -4.72],
+        ['DARSHINI', 'SOUTH INDIAN CAFE', 0x92400e, 0xfbbf24, -9, 4.25, 6.98],
+        ['SERVER HUB', 'TECH OPERATIONS', 0x064e3b, 0x34d399, 9, 4.9, 6.98],
+        ['IRON & CODE', 'FITNESS LAB', 0x450a0a, 0xf43f5e, -27, 3.25, 5.42],
+        ['PRANA YOGA', 'BREATHE. RESET.', 0x115e59, 0x5eead4, 26.5, 3.25, 5.05],
+        ['AI SLOP', 'CLAUDE + CODEX PRO', 0x4c1d95, 0x22d3ee, 0, 3.55, 23.43]
+      ].forEach(([label, sublabel, bg, accent, x, y, z]) => {
+        const logo = makeBuildingLogo(label, sublabel, bg, accent, label.length > 10 ? 4.5 : 4.0, 1.15);
+        logo.position.set(x, y, z); worldGroup.add(logo);
+      });
 
       // Rich Filler Buildings across the city
       const fillers = [
@@ -869,6 +1012,11 @@
         for (let wy = 1.6; wy < h - 0.8; wy += 1.9) {
           addBox(worldGroup, w - 1.4, 0.65, 0.12, 0x38bdf8, x, wy, z + d / 2 + 0.02, 0x0284c7);
         }
+      });
+      const fillerNames = ['APARTMENTS', 'UDUPI CAFE', 'COWORK HUB', 'MEDICAL SHOP', 'PRINT LAB', 'RESIDENCES', 'DARSHINI ANNEX'];
+      fillers.forEach(([x, z, w, h, d, col], i) => {
+        const logo = makeBuildingLogo(fillerNames[i], 'OPEN DAILY', 0x0f172a, 0x38bdf8, Math.min(w - 0.8, 3.8), 0.72);
+        logo.position.set(x, Math.min(h - 0.75, h * 0.68), z + d / 2 + 0.1); worldGroup.add(logo);
       });
 
       // Streetlights & trees
@@ -889,6 +1037,7 @@
       addPortal('gym', 'TRAIN w/ KABIR', -27, 4.6, 0, 0xf43f5e, 'BENCH PRESS MINI-GAME');
       addPortal('tara', 'TALK TO TARA', -24, 4.6, 0, 0xf9a8d4, 'CHAT WITH TARA');
       addPortal('yoga', 'PRANA YOGA', 26.5, 5.0, 0, 0x2dd4bf, 'YOGA BREATHING');
+      addPortal('ai-slop', 'AI SLOP', 0, 23.0, 0, 0x22d3ee, 'SHOP CLAUDE + CODEX PRO');
 
       // Zepto Drop-off Beacon
       zeptoBeacon = new THREE.Mesh(
@@ -903,6 +1052,8 @@
       addBox(scooterGroup, 0.62, 0.6, 0.35, 0x7c3aed, 0, 1.15, 0.62);
       addBox(scooterGroup, 0.5, 0.5, 0.45, 0x7c3aed, 0, 1.15, -0.68); // Delivery bag
       addBox(scooterGroup, 0.28, 0.18, 0.1, 0xfef08a, 0, 1.05, 0.84, 0xfef08a); // Headlight
+      const zeptoBagLogo = makeBuildingLogo('Z', 'DELIVERY', 0x16a34a, 0xfacc15, 0.38, 0.22);
+      zeptoBagLogo.position.set(0, 1.15, -0.92); scooterGroup.add(zeptoBagLogo);
       scooterGroup.position.set(27, 0, -4.4);
       worldGroup.add(scooterGroup);
 
@@ -915,7 +1066,8 @@
       vikram.position.set(-10.8, 3.2, -7.2); worldGroup.add(vikram);
 
       sharma = createAvatar({ shirt: 0xfef3c7, pants: 0x334155, hair: 0x94a3b8, glasses: true, moustache: true, ring: 0xef4444 });
-      sharma.position.set(9, 0, -6.5); worldGroup.add(sharma);
+      // Keep Sharma just outside the CSE entrance so the facade never occludes him.
+      sharma.position.set(9, 0, -4.2); worldGroup.add(sharma);
       const coneGeo = new THREE.ConeGeometry(2.8, 5.8, 20, 1, true);
       coneGeo.translate(0, -2.9, 0); coneGeo.rotateX(-Math.PI / 2);
       visionCone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
@@ -928,13 +1080,13 @@
       ananya.position.set(-9, 0, 6.2); worldGroup.add(ananya);
 
       kabir = createAvatar({ shirt: 0x111827, skin: 0xb47b52, ring: 0xf43f5e });
-      kabir.position.set(-28.5, 0, 5.6); worldGroup.add(kabir);
+      kabir.position.set(-29.3, 0, 4.25); worldGroup.add(kabir);
 
       tara = createAvatar({ shirt: 0xf472b6, ponytail: true, ring: 0xf9a8d4 });
-      tara.position.set(-24.2, 0, 5.6); worldGroup.add(tara);
+      tara.position.set(-24.7, 0, 4.25); worldGroup.add(tara);
 
       maya = createAvatar({ shirt: 0x14b8a6, ponytail: true, ring: 0x2dd4bf });
-      maya.position.set(26.5, 0.35, 6.6); worldGroup.add(maya);
+      maya.position.set(26.5, 0, 6.6); worldGroup.add(maya);
 
       // Ambient Traffic Vehicles looping on city roads
       const vDefs = [
@@ -972,6 +1124,7 @@
         { name: 'SERVER HUB', pos: new THREE.Vector3(9, 5.8, 9), col: 'text-emerald-300' },
         { name: 'IRON & CODE GYM', pos: new THREE.Vector3(-27, 5.8, 9), col: 'text-rose-400' },
         { name: 'PRANA YOGA LAKE', pos: new THREE.Vector3(26.5, 4.0, 9), col: 'text-teal-300' },
+        { name: 'AI SLOP', pos: new THREE.Vector3(0, 6.3, 27), col: 'text-violet-300' },
         { name: 'ZEPTO STORE', pos: new THREE.Vector3(27, 5.8, -9), col: 'text-emerald-400' },
         { name: 'VIKRAM', obj: vikram, col: 'text-cyan-300' },
         { name: 'PROF. SHARMA', obj: sharma, col: 'text-red-400' },
@@ -1059,6 +1212,51 @@
       document.getElementById('hud-objective').textContent = cur ? cur.objective : 'Explore Bengaluru!';
     }
 
+    function updateWaypoint(t = 0) {
+      const marker = document.getElementById('waypoint-marker');
+      const target = state && STORY[state.storyIdx];
+      if (!marker || !waypointGroup || !waypointLine || gameMode !== 'play' || !target) {
+        if (marker) marker.classList.add('hidden');
+        if (waypointGroup) waypointGroup.visible = false;
+        if (waypointLine) waypointLine.visible = false;
+        return;
+      }
+
+      const targetPos = target.pos;
+      waypointGroup.visible = true;
+      waypointGroup.position.set(targetPos.x, targetPos.y, targetPos.z);
+      const pulse = 1 + Math.sin(t * 0.006) * 0.12;
+      waypointGroup.scale.setScalar(pulse);
+
+      const from = new THREE.Vector3(aarav.position.x, aarav.position.y + 0.08, aarav.position.z);
+      const to = new THREE.Vector3(targetPos.x, targetPos.y + 0.08, targetPos.z);
+      waypointLine.geometry.setFromPoints([from, to]);
+      waypointLine.computeLineDistances();
+      waypointLine.visible = from.distanceTo(to) > 1.2;
+
+      const distance = Math.round(Math.hypot(aarav.position.x - targetPos.x, aarav.position.z - targetPos.z));
+      document.getElementById('waypoint-name').textContent = 'NEXT DESTINATION';
+      document.getElementById('waypoint-distance').textContent = `${distance}m`;
+      const sp = projectToScreen(new THREE.Vector3(targetPos.x, targetPos.y + 3.9, targetPos.z));
+      const behind = sp.z > 1;
+      let x = behind ? window.innerWidth - sp.x : sp.x;
+      let y = behind ? window.innerHeight - sp.y : sp.y;
+      const onScreen = !behind && x > 32 && x < window.innerWidth - 32 && y > 70 && y < window.innerHeight - 32;
+      if (!onScreen) {
+        const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+        const angle = Math.atan2(y - cy, x - cx);
+        const radius = Math.min(window.innerWidth, window.innerHeight) * 0.38;
+        x = cx + Math.cos(angle) * radius;
+        y = cy + Math.sin(angle) * radius;
+        document.getElementById('waypoint-arrow').style.transform = `rotate(${angle * 180 / Math.PI + 90}deg)`;
+      } else {
+        document.getElementById('waypoint-arrow').style.transform = 'rotate(0deg)';
+      }
+      marker.style.left = `${Math.max(28, Math.min(window.innerWidth - 28, x))}px`;
+      marker.style.top = `${Math.max(66, Math.min(window.innerHeight - 28, y))}px`;
+      marker.classList.remove('hidden');
+    }
+
     function drawRadar() {
       const c = document.getElementById('radar-canvas');
       if (!c || !aarav) return;
@@ -1083,6 +1281,7 @@
       dot(9, 5.2, '#22d3ee', 3.5); // Server
       dot(-27, 4.6, '#f43f5e', 3.5); // Gym
       dot(26.5, 5.0, '#2dd4bf', 3.5); // Yoga
+      dot(0, 23.0, '#22d3ee', 4); // AI Slop
 
       // Traffic dots
       vehicles.forEach(v => dot(v.mesh.position.x, v.mesh.position.z, 'rgba(255,255,255,0.45)', 1.8));
@@ -1090,6 +1289,9 @@
       // Active Story Objective yellow blip
       const cur = STORY[state.storyIdx];
       if (cur) {
+        const player = scooterActive ? scooterGroup.position : aarav.position;
+        ctx.strokeStyle = 'rgba(250,204,21,0.72)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(cx + player.x * sc, cy + player.z * sc); ctx.lineTo(cx + cur.pos.x * sc, cy + cur.pos.z * sc); ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = '#facc15';
         ctx.beginPath(); ctx.arc(cx + cur.pos.x * sc, cy + cur.pos.z * sc, 4.5 + Math.sin(performance.now() * 0.008) * 1.2, 0, Math.PI * 2); ctx.fill();
       }
@@ -1122,8 +1324,8 @@
       },
       {
         tag: 'ACT 1 • SCENE 1', objective: 'CSE Corridor (G): Face Prof. R.K. Sharma',
-        pos: new THREE.Vector3(9, 0, -6.5), clock: '08:55 AM', week: 2,
-        cam: { pos: new THREE.Vector3(12.2, 1.4, -3.0), look: new THREE.Vector3(9, 1.45, -6.6) }, // Low-angle HOD shot
+        pos: new THREE.Vector3(9, 0, -4.2), clock: '08:55 AM', week: 2,
+        cam: { pos: new THREE.Vector3(12.2, 1.4, -2.0), look: new THREE.Vector3(9, 1.45, -4.2) }, // Low-angle HOD shot
         lines: [
           { s: 'PROF. SHARMA', t: '"Mr. Aarav. Untucked shirt, no ID card, five minutes late! Excuses don\'t compile code. 85% attendance & handwritten lab record by Friday, or forget your NOC."' }
         ],
@@ -1333,6 +1535,9 @@
       } else {
         scooterActive = false; zeptoActive = false; zeptoBeacon.visible = false;
         aarav.position.set(scooterGroup.position.x + 1.2, 0, scooterGroup.position.z);
+        playerFloorY = 0;
+        playerVelY = 0;
+        playerOnGround = true;
         aarav.visible = true;
         document.getElementById('hud-zepto').classList.add('hidden');
       }
@@ -1558,6 +1763,49 @@
       document.getElementById('dialogue-overlay').classList.remove('hidden');
     }
 
+    // AI SLOP subscription shop
+    const AI_PRODUCTS = {
+      claude: { flag: 'claudePro', name: 'Claude Pro', price: 199, reward: 8 },
+      codex: { flag: 'codexPro', name: 'Codex Pro', price: 299, reward: 15 }
+    };
+    function updateAiShop() {
+      if (!state) return;
+      document.getElementById('ai-wallet').textContent = `₹${state.stats.wallet}`;
+      Object.entries(AI_PRODUCTS).forEach(([id, product]) => {
+        const btn = document.getElementById(`buy-${id}`);
+        const owned = !!state.flags[product.flag];
+        btn.textContent = owned ? 'OWNED' : `₹${product.price}`;
+        btn.disabled = owned;
+        btn.classList.toggle('opacity-50', owned);
+        btn.classList.toggle('cursor-not-allowed', owned);
+      });
+    }
+    function buyAiProduct(id) {
+      const product = AI_PRODUCTS[id];
+      if (!product || !state) return;
+      const msg = document.getElementById('ai-shop-msg');
+      if (state.flags[product.flag]) { msg.textContent = `${product.name} is already active.`; return; }
+      if (state.stats.wallet < product.price) {
+        msg.textContent = `Not enough money. Need ₹${product.price - state.stats.wallet} more.`;
+        AudioSys.bad(); return;
+      }
+      state.flags[product.flag] = true;
+      applyDelta({ wallet: -product.price, projectXP: product.reward });
+      msg.textContent = `${product.name} activated. +${product.reward} XP.`;
+      AudioSys.good(); updateAiShop();
+    }
+    function openAiSlopShop() {
+      gameMode = 'minigame';
+      document.getElementById('ai-shop-msg').textContent = '';
+      updateAiShop();
+      const mod = document.getElementById('modal-ai-slop'); mod.classList.remove('hidden'); mod.classList.add('flex');
+    }
+    function closeAiSlopShop() {
+      document.getElementById('modal-ai-slop').classList.add('hidden');
+      document.getElementById('modal-ai-slop').classList.remove('flex');
+      gameMode = 'play';
+    }
+
     // PRANA YOGA BREATHING
     let yogaInt = null;
     function startYoga() {
@@ -1698,6 +1946,9 @@
       const y = floorIdx === 0 ? 0 : floorIdx === 1 ? 3.2 : 6.4;
       if (bldg === 'PG') { aarav.position.set(-9, y, -7.2); state.floorPG = floorIdx; }
       else { aarav.position.set(9, y, -7.2); state.floorCSE = floorIdx; }
+      playerFloorY = y;
+      playerVelY = 0;
+      playerOnGround = true;
       walkTarget = null;
       AudioSys.step();
     }
@@ -1733,6 +1984,7 @@
       });
 
       if (gameMode === 'ending') {
+        updateWaypoint(t);
         const a = t * 0.00045;
         camera.position.set(Math.sin(a) * 6.5, 3.2, Math.cos(a) * 6.5);
         camera.lookAt(0, 1.3, 0);
@@ -1742,6 +1994,7 @@
       }
 
       if (gameMode === 'title') {
+        updateWaypoint(t);
         const a = t * 0.00014;
         camera.position.set(Math.sin(a) * 34, 17, Math.cos(a) * 34);
         camera.lookAt(0, 2, -2);
@@ -1749,6 +2002,7 @@
       }
 
       if (gameMode === 'story' && camShot) {
+        updateWaypoint(t);
         camera.position.lerp(camShot.pos, 0.06);
         camera.lookAt(camShot.look);
         renderer.render(scene, camera); return;
@@ -1761,6 +2015,7 @@
         if (keys['KeyS'] || keys['ArrowDown'] || touchDirs.down) vz += 1;
         if (keys['KeyA'] || keys['ArrowLeft'] || touchDirs.left) vx -= 1;
         if (keys['KeyD'] || keys['ArrowRight'] || touchDirs.right) vx += 1;
+        const inputVx = vx, inputVz = vz;
 
         if (scooterActive) {
           aarav.visible = false;
@@ -1788,6 +2043,10 @@
           }
         } else {
           aarav.visible = true;
+          // On foot, movement follows the camera orbit. W is always camera
+          // forward and S is always camera backward instead of world Z.
+          vx = inputVx * Math.cos(yawOffset) + inputVz * Math.sin(yawOffset);
+          vz = -inputVx * Math.sin(yawOffset) + inputVz * Math.cos(yawOffset);
           let moving = false;
           if (vx !== 0 || vz !== 0) { walkTarget = null; const l = Math.hypot(vx, vz); vx /= l; vz /= l; moving = true; }
           else if (walkTarget) {
@@ -1806,8 +2065,8 @@
           }
           if (!playerOnGround) {
             playerVelY -= 24 * dt; aarav.position.y += playerVelY * dt;
-            if (aarav.position.y <= (Math.round(aarav.position.y / 3.2) * 3.2) && playerVelY < 0) {
-              aarav.position.y = Math.max(0, Math.floor(aarav.position.y / 3.2) * 3.2); playerVelY = 0; playerOnGround = true;
+            if (aarav.position.y <= playerFloorY && playerVelY < 0) {
+              aarav.position.y = playerFloorY; playerVelY = 0; playerOnGround = true;
             }
           }
           const u = aarav.userData; u.phase += dt * (moving ? (sprinting ? 14 : 10) : 2.5);
@@ -1880,6 +2139,7 @@
           } else l.el.style.display = 'none';
         });
 
+        updateWaypoint(t);
         drawRadar();
       }
       renderer.render(scene, camera);
@@ -1896,6 +2156,7 @@
       else if (nearInteract.id === 'gym') startGymGame();
       else if (nearInteract.id === 'tara') talkToTara();
       else if (nearInteract.id === 'yoga') startYoga();
+      else if (nearInteract.id === 'ai-slop') openAiSlopShop();
     }
 
     /*************************************************************************
@@ -1927,12 +2188,18 @@
       document.getElementById('btn-gallery-close').onclick = () => { document.getElementById('modal-gallery').classList.add('hidden'); document.getElementById('modal-gallery').classList.remove('flex'); };
       document.getElementById('interact-prompt').onclick = triggerInteract;
       document.getElementById('btn-exit-scooter').onclick = () => toggleZeptoScooter(false);
+      document.getElementById('buy-claude').onclick = () => buyAiProduct('claude');
+      document.getElementById('buy-codex').onclick = () => buyAiProduct('codex');
+      document.getElementById('ai-shop-close').onclick = closeAiSlopShop;
 
       // GPS Auto-walk to current story objective!
       document.getElementById('btn-gps').onclick = () => {
         const cur = STORY[state.storyIdx];
         if (!cur || scooterActive) return;
         aarav.position.y = cur.pos.y;
+        playerFloorY = cur.pos.y;
+        playerVelY = 0;
+        playerOnGround = true;
         walkTarget = cur.pos.clone();
         spawnPopup('GPS LOCKED ↗', '#38bdf8');
       };
