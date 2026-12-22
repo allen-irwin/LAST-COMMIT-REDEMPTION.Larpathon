@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LAST COMMIT: REDEMPTION — SEM 6: LOCK IN</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #060913; color: #f8fafc;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .font-gta { font-family: 'Anton', Impact, sans-serif; letter-spacing: 0.04em; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+
+    #game-canvas {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0;
+    }
+
+    .gta-glass {
+      background: rgba(8, 12, 22, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .gta-cash {
+      color: #4ade80;
+      text-shadow: 0 2px 0 #052e16, 0 0 18px rgba(74, 222, 128, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Cinematic letterbox bars during story scenes */
+    .letterbox-bar {
+      position: fixed; left: 0; right: 0; height: 0; z-index: 15;
+      background: #02040a; transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .letterbox-bar.active { height: 7vh; }
+    #lb-top { top: 0; }
+    #lb-bot { bottom: 0; }
+
+    /* Floating world-space stat popups */
+    @keyframes popFloat {
+      0% { opacity: 0; transform: translate(-50%, -15%) scale(0.75); }
+      18% { opacity: 1; transform: translate(-50%, -95%) scale(1.08); }
+      82% { opacity: 1; transform: translate(-50%, -185%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -225%) scale(0.9); }
+    }
+    .world-popup {
+      position: fixed; z-index: 35; pointer-events: none;
+      animation: popFloat 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    }
+
+    /* GTA Mission Banner */
+    @keyframes bannerPop {
+      0% { opacity: 0; transform: translateY(-20px) scale(0.92); }
+      14% { opacity: 1; transform: translateY(0) scale(1.03); }
+      84% { opacity: 1; transform: translateY(0) scale(1); }
+      100% { opacity: 0; transform: translateY(-12px) scale(0.96); }
+    }
+    .gta-banner-anim { animation: bannerPop 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    /* Speed lines */
+    #speed-lines {
+      position: fixed; inset: 0; z-index: 6; pointer-events: none;
+      opacity: 0; transition: opacity 0.2s ease;
+      background: radial-gradient(circle at center, transparent 52%, rgba(56, 189, 248, 0.22) 100%);
+      box-shadow: inset 0 0 90px rgba(56, 189, 248, 0.28);
+    }
+
+    /* Unhinged swipe */
+    .swipe-left { transform: translateX(-140%) rotate(-16deg) !important; opacity: 0 !important; }
+    .swipe-right { transform: translateX(140%) rotate(16deg) !important; opacity: 0 !important; }
+
+    /* Custom scrollbar for story choices */
+    .thin-scroll::-webkit-scrollbar { width: 5px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 99px; }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- Full-Viewport 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+  <div id="speed-lines"></div>
+  <div id="popup-layer"></div>
+  <div id="world-labels" class="fixed inset-0 z-10 pointer-events-none overflow-hidden"></div>
+
+  <!-- Letterbox Bars for Cinematic Story Beats -->
+  <div id="lb-top" class="letterbox-bar"></div>
+  <div id="lb-bot" class="letterbox-bar"></div>
+
+  <!-- Floating World Interact Prompt -->
+  <button id="interact-prompt" class="hidden fixed z-25 -translate-x-1/2 -translate-y-full gta-glass px-3.5 py-1.5 rounded-full text-[11px] font-mono font-bold text-amber-300 border border-amber-400/70 flex items-center gap-1.5 cursor-pointer hover:scale-105 transition">
+    <span class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[10px]">E</span>
+    <span id="interact-label">INTERACT</span>
+  </button>
+
+  <!-- GTA Milestone Banner -->
+  <div id="gta-banner" class="hidden fixed inset-x-0 top-1/4 z-40 pointer-events-none flex flex-col items-center justify-center text-center px-4">
+    <div id="gta-banner-title" class="font-gta text-5xl sm:text-7xl tracking-wider drop-shadow-[0_6px_0_rgba(0,0,0,0.88)] text-amber-400">
+      MISSION PASSED
+    </div>
+    <div id="gta-banner-sub" class="font-mono font-bold text-xs sm:text-base tracking-[0.22em] text-white mt-1.5 bg-black/65 px-4 py-1 rounded-full border border-white/15">
+      RESPECT +
+    </div>
+  </div>
+
+  <!-- ===================== TITLE SCREEN (Live City Orbit) ===================== -->
+  <div id="title-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 pointer-events-none">
+    <div class="pointer-events-auto gta-glass rounded-3xl p-6 sm:p-8 max-w-xl w-full text-center border border-white/20">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-mono tracking-[0.22em] uppercase mb-3">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+        Open-World 3D Bengaluru • Multi-Floor Campus
+      </div>
+      <h1 class="font-gta text-5xl sm:text-6xl text-white leading-[0.95] drop-shadow-[0_4px_0_rgba(0,0,0,0.85)]">
+        LAST COMMIT:<br />
+        <span class="text-amber-400">REDEMPTION</span>
+      </h1>
+      <div class="font-mono text-xs sm:text-sm tracking-[0.26em] text-cyan-300 font-bold mt-2 mb-4">
+        SEM 6: LOCK IN
+      </div>
+      <p class="text-xs text-slate-300 max-w-md mx-auto mb-5 leading-relaxed">
+        Five semesters wasted. One semester to rewrite everything. Explore Indiranagar, Domlur, Ulsoor Lake &amp; your multi-floor campus with real traffic, Zepto scooter deliveries, tech mini-games, gym &amp; yoga.
+      </p>
+
+      <div class="flex flex-wrap justify-center gap-1.5 mb-6 text-[10px] font-mono text-slate-300">
+        <span class="px-2 py-1 rounded bg-white/10 border border-white/15">WASD / ARROWS</span>
+        <span class="px-2 py-1 rounded bg-white/10 border border-white/15">SHIFT SPRINT</span>
+        <span class="px-2 py-1 rounded bg-white/10 border border-white/15">E INTERACT</span>
+        <span class="px-2 py-1 rounded bg-white/10 border border-white/15">SPACE JUMP / HONK</span>
+        <span class="px-2 py-1 rounded bg-white/10 border border-white/15">RIGHT-DRAG ORBIT</span>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+        <button id="btn-start" class="px-9 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-gta text-2xl tracking-wider cursor-pointer shadow-lg shadow-amber-500/25 transition hover:-translate-y-0.5">
+          NEW GAME
+        </button>
+        <button id="btn-continue" class="hidden px-6 py-3.5 rounded-2xl gta-glass hover:bg-white/15 text-white font-bold text-sm cursor-pointer transition">
+          CONTINUE
+        </button>
+        <button id="btn-gallery-open" class="px-5 py-3.5 rounded-2xl gta-glass hover:bg-white/15 text-cyan-300 font-mono font-bold text-xs cursor-pointer transition border border-cyan-400/35">
+          ENDINGS (<span id="meta-end-count">0</span>/6)
+        </button>
+      </div>
+      <div class="mt-4 flex items-center justify-center gap-4 text-[10px] font-mono text-slate-400">
+        <span>BEST ZEPTO STREAK: <b id="meta-zepto" class="text-orange-300">0</b></span>
+        <span>TECH WINS: <b id="meta-tech" class="text-emerald-300">0</b></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== GTA HUD ===================== -->
+  <div id="hud" class="fixed inset-0 z-20 hidden pointer-events-none">
+
+    <!-- TOP-LEFT: Circular Radar Minimap + Street Name -->
+    <div class="fixed top-3 left-3 flex flex-col items-center gap-1.5 pointer-events-none">
+      <div class="relative rounded-full overflow-hidden border-[3px] border-white/30 shadow-2xl bg-slate-950/90" style="width: 148px; height: 148px;">
+        <canvas id="radar-canvas" width="148" height="148" class="block w-full h-full"></canvas>
+        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/75 font-mono text-[8px] font-bold text-white/90 tracking-wider whitespace-nowrap" id="hud-street">
+          INDIRANAGAR 100FT RD
+        </div>
+      </div>
+      <!-- Floor Switcher Pill (Visible when inside PG or CSE building) -->
+      <div id="floor-switcher" class="hidden pointer-events-auto gta-glass rounded-full p-1 flex items-center gap-1 border border-cyan-400/40">
+        <span class="text-[9px] font-mono text-cyan-300 px-1.5 font-bold" id="floor-bldg-name">PG</span>
+        <button data-floor="0" class="fl-btn px-2 py-0.5 rounded-full text-[10px] font-mono font-bold cursor-pointer bg-amber-400 text-slate-950">G</button>
+        <button data-floor="1" class="fl-btn px-2 py-0.5 rounded-full text-[10px] font-mono font-bold cursor-pointer text-white hover:bg-white/15">2F</button>
+        <button data-floor="2" class="fl-btn px-2 py-0.5 rounded-full text-[10px] font-mono font-bold cursor-pointer text-white hover:bg-white/15" id="fl-btn-top">R</button>
+      </div>
+    </div>
+
+    <!-- TOP-CENTER: Story Objective Pill + GPS Auto-Walk -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto max-w-[60vw] sm:max-w-[48vw]">
+      <div class="gta-glass rounded-full px-3.5 py-1.5 flex items-center gap-2 border border-amber-400/40">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+        <span id="hud-objective" class="text-[11px] font-mono font-bold text-amber-200 truncate">Prologue: Check your laptop in PG 2F Room</span>
+      </div>
+      <button id="btn-gps" class="gta-glass rounded-full px-3 py-1.5 text-[10px] font-mono font-bold text-cyan-300 hover:bg-cyan-500/20 cursor-pointer border border-cyan-400/40 whitespace-nowrap">
+        GPS ↗
+      </button>
+    </div>
+
+    <!-- TOP-RIGHT: Wallet, 5-Star HOD Heat, Clock, Controls -->
+    <div class="fixed top-3 right-3 flex flex-col items-end gap-1.5 pointer-events-none">
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <div id="hud-cash" class="font-gta text-3xl sm:text-4xl gta-cash leading-none mr-1">₹000450</div>
+        <button id="btn-mute" class="gta-glass w-8 h-8 rounded-full flex items-center justify-center text-xs hover:bg-white/15 cursor-pointer" title="Mute Audio">🔊</button>
+        <button id="btn-menu" class="gta-glass w-8 h-8 rounded-full flex items-center justify-center text-xs hover:bg-rose-500/25 cursor-pointer" title="Menu / Restart">↺</button>
+      </div>
+      <div id="hud-stars" class="flex items-center gap-0.5 text-base leading-none" title="HOD Heat">
+        <span class="star text-slate-600/80">★</span>
+        <span class="star text-slate-600/80">★</span>
+        <span class="star text-slate-600/80">★</span>
+        <span class="star text-slate-600/80">★</span>
+        <span class="star text-slate-600/80">★</span>
+      </div>
+      <div id="hud-clock" class="gta-glass rounded-md px-2 py-0.5 font-mono text-[10px] font-bold text-slate-200">
+        WK 01/12 • MON • 02:13 AM
+      </div>
+      <!-- Zepto Delivery HUD Timer -->
+      <div id="hud-zepto" class="hidden gta-glass rounded-xl px-3 py-1.5 border border-emerald-400/70 font-mono text-xs text-emerald-300 font-bold flex items-center gap-2 pointer-events-auto">
+        <span>🛵 ZEPTO: <b id="zepto-timer" class="text-white">30.0</b>s</span>
+        <button id="btn-exit-scooter" class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/30 text-rose-200 hover:bg-rose-500/50 cursor-pointer">EXIT</button>
+      </div>
+    </div>
+
+    <!-- BOTTOM-LEFT: Sleek Stat Bars -->
+    <div class="fixed bottom-3 left-3 gta-glass rounded-2xl p-2.5 w-48 sm:w-52 space-y-1.5 pointer-events-none">
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-violet-300 font-bold">CGPA</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-cgpa" class="h-full bg-violet-400 transition-all duration-300" style="width:60%"></div></div>
+        <span id="val-cgpa" class="w-6 text-right text-white">60</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-emerald-300 font-bold">PLC</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-placement" class="h-full bg-emerald-400 transition-all duration-300" style="width:25%"></div></div>
+        <span id="val-placement" class="w-6 text-right text-white">25</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-sky-300 font-bold">SAN</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-sanity" class="h-full bg-sky-400 transition-all duration-300" style="width:70%"></div></div>
+        <span id="val-sanity" class="w-6 text-right text-white">70</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-amber-300 font-bold">NRG</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-energy" class="h-full bg-amber-400 transition-all duration-300" style="width:70%"></div></div>
+        <span id="val-energy" class="w-6 text-right text-white">70</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-cyan-300 font-bold">XP</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-xp" class="h-full bg-cyan-400 transition-all duration-300" style="width:0%"></div></div>
+        <span id="val-xp" class="w-6 text-right text-white">0</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-[9px] font-mono">
+        <span class="w-9 text-pink-300 font-bold">FIT</span>
+        <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div id="bar-fitness" class="h-full bg-pink-400 transition-all duration-300" style="width:10%"></div></div>
+        <span id="val-fitness" class="w-6 text-right text-white">10</span>
+      </div>
+    </div>
+
+    <!-- BOTTOM-RIGHT: Mobile D-Pad -->
+    <div class="fixed bottom-3 right-3 sm:hidden pointer-events-auto">
+      <div class="grid grid-cols-3 gap-1">
+        <div></div>
+        <button data-dir="up" class="dpad gta-glass w-10 h-10 rounded-xl text-sm font-bold flex items-center justify-center">▲</button>
+        <div></div>
+        <button data-dir="left" class="dpad gta-glass w-10 h-10 rounded-xl text-sm font-bold flex items-center justify-center">◀</button>
+        <button data-dir="down" class="dpad gta-glass w-10 h-10 rounded-xl text-sm font-bold flex items-center justify-center">▼</button>
+        <button data-dir="right" class="dpad gta-glass w-10 h-10 rounded-xl text-sm font-bold flex items-center justify-center">▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== CINEMATIC STORY DIALOGUE BOX ===================== -->
+  <div id="dialogue-overlay" class="hidden fixed inset-x-0 bottom-[7.5vh] z-30 flex justify-center px-3 sm:px-6 pointer-events-none">
+    <div class="pointer-events-auto gta-glass rounded-2xl p-4 sm:p-5 max-w-2xl w-full border border-white/20">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="flex items-center gap-2">
+          <span id="dlg-speaker" class="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono font-black text-[11px] uppercase tracking-wider">AARAV</span>
+          <span id="dlg-scene-tag" class="text-[10px] font-mono text-cyan-300 uppercase tracking-widest">PROLOGUE</span>
+        </div>
+        <span id="dlg-hint" class="text-[10px] font-mono text-slate-400">CLICK / SPACE</span>
+      </div>
+      <p id="dlg-text" class="text-xs sm:text-sm text-slate-100 leading-relaxed min-h-[2.8rem] mb-3"></p>
+      <div id="dlg-choices" class="space-y-2 max-h-40 overflow-y-auto thin-scroll"></div>
+      <button id="dlg-next" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-xs font-bold text-amber-300 cursor-pointer transition">
+        CONTINUE →
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: DEBUG THE CODE ===================== -->
+  <div id="modal-debug" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-lg w-full border border-cyan-400/50">
+      <div class="flex items-center justify-between mb-2">
+        <div>
+          <div class="font-gta text-2xl text-cyan-300 leading-none">DEBUG THE CODE</div>
+          <div class="text-[10px] font-mono text-slate-400">Click the buggy line, then pick the fix!</div>
+        </div>
+        <div class="font-mono text-right">
+          <div class="text-lg font-black text-white"><span id="dbg-time">25</span>s</div>
+          <div class="text-[10px] text-emerald-300">FIX <b id="dbg-round">1</b>/3</div>
+        </div>
+      </div>
+      <div id="dbg-code" class="bg-slate-950 rounded-xl p-3 font-mono text-xs space-y-1 border border-white/10 mb-3 overflow-x-auto"></div>
+      <div id="dbg-msg" class="text-[11px] font-mono text-amber-300 min-h-[1.2rem] mb-2"></div>
+      <div id="dbg-fixes" class="grid grid-cols-1 gap-1.5 mb-2"></div>
+      <button id="dbg-close" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-mono text-slate-300 cursor-pointer">CLOSE</button>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: SERVER ROOM CABLE FIX ===================== -->
+  <div id="modal-server" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-md w-full border border-emerald-400/50 text-center">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-left">
+          <div class="font-gta text-2xl text-emerald-400 leading-none">SERVER CABLE FIX</div>
+          <div class="text-[10px] font-mono text-slate-400">Match left Server Port to right Switch Port!</div>
+        </div>
+        <div class="font-mono text-lg font-black text-rose-400"><span id="srv-time">22</span>s</div>
+      </div>
+      <div class="relative bg-slate-950 rounded-2xl p-4 border border-white/15 mb-3 flex justify-between items-center h-64">
+        <svg id="srv-svg" class="absolute inset-0 w-full h-full pointer-events-none"></svg>
+        <div id="srv-left" class="flex flex-col justify-around h-full z-10"></div>
+        <div id="srv-right" class="flex flex-col justify-around h-full z-10"></div>
+      </div>
+      <div id="srv-msg" class="text-[11px] font-mono text-cyan-300 min-h-[1.2rem] mb-2">Click a colored port on the left, then its matching port on the right.</div>
+      <button id="srv-close" class="w-full py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-mono text-slate-300 cursor-pointer">ABORT</button>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: COMMIT RUSH ===================== -->
+  <div id="modal-commit" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-4 sm:p-5 max-w-sm w-full border border-emerald-400/50 text-center">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-left">
+          <div class="font-gta text-2xl text-emerald-400 leading-none">COMMIT RUSH</div>
+          <div class="text-[10px] font-mono text-slate-400">Catch 🟩 Commits • Dodge 🟥 Bugs</div>
+        </div>
+        <div class="font-mono text-right">
+          <div class="text-lg font-black text-white"><span id="cr-time">15</span>s</div>
+          <div class="text-[10px] text-amber-300">SCORE <b id="cr-score">0</b></div>
+        </div>
+      </div>
+      <canvas id="commit-canvas" width="320" height="300" class="w-full rounded-2xl bg-slate-950 border border-white/15 block mb-3"></canvas>
+      <div class="grid grid-cols-3 gap-2">
+        <button id="cr-l" class="gta-glass py-2.5 rounded-xl font-mono font-bold text-xs cursor-pointer">A / ◀</button>
+        <button id="cr-m" class="gta-glass py-2.5 rounded-xl font-mono font-bold text-xs cursor-pointer">S / ▼</button>
+        <button id="cr-r" class="gta-glass py-2.5 rounded-xl font-mono font-bold text-xs cursor-pointer">D / ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: UNHINGED PARODY APP ===================== -->
+  <div id="modal-unhinged" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-xs w-full border border-pink-500/50 text-center">
+      <div class="flex items-center justify-between mb-3">
+        <span class="font-gta text-2xl text-pink-400">UNHINGED <span class="text-[10px] font-mono bg-pink-500/20 px-1.5 py-0.5 rounded align-middle">BLR</span></span>
+        <span class="text-[10px] font-mono text-slate-400">LEFT: <b id="uh-rem">4</b></span>
+      </div>
+      <div class="h-44 mb-3 flex items-center justify-center">
+        <div id="uh-card" class="w-full h-full rounded-2xl bg-gradient-to-br from-slate-800 via-slate-900 to-fuchsia-950 border border-white/15 p-4 flex flex-col justify-between text-left transition-all duration-200">
+          <div class="flex justify-between items-center">
+            <span id="uh-emoji" class="text-3xl">💻</span>
+            <span id="uh-zone" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-cyan-300">HSR</span>
+          </div>
+          <div>
+            <div id="uh-name" class="text-lg font-black text-white">Rhea, 20</div>
+            <p id="uh-bio" class="text-xs text-slate-300 mt-1"></p>
+          </div>
+        </div>
+      </div>
+      <div id="uh-msg" class="text-[11px] font-mono text-pink-300 min-h-[1.2rem] mb-2.5"></div>
+      <div class="flex items-center justify-center gap-3">
+        <button id="uh-left" class="w-11 h-11 rounded-full bg-slate-800 border border-rose-500/40 text-rose-400 text-lg hover:bg-rose-500/20 cursor-pointer">✕</button>
+        <button id="uh-peace" class="px-3.5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-mono font-bold text-[11px] hover:bg-emerald-500/30 cursor-pointer">CLOSE &amp; PEACE</button>
+        <button id="uh-right" class="w-11 h-11 rounded-full bg-pink-500 text-white text-lg hover:bg-pink-400 cursor-pointer">♥</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: GYM LIFT TIMING ===================== -->
+  <div id="modal-gym" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-sm w-full border border-rose-400/50 text-center">
+      <div class="font-gta text-2xl text-rose-400 mb-1">IRON &amp; CODE • BENCH PRESS</div>
+      <p class="text-[11px] font-mono text-slate-300 mb-3">Coach Kabir: "Hit SPACE or LIFT inside the green sweet spot!"</p>
+      <div class="text-xs font-mono text-amber-300 mb-2">REP <b id="gym-rep">1</b>/3 • HITS: <b id="gym-hits">0</b></div>
+      <div class="relative w-full h-9 rounded-xl bg-slate-900 border border-white/20 overflow-hidden mb-3">
+        <div id="gym-zone" class="absolute top-0 bottom-0 bg-emerald-500/45 border-x-2 border-emerald-300" style="left:36%; width:26%"></div>
+        <div id="gym-cursor" class="absolute top-0 bottom-0 w-2 bg-rose-400 shadow-[0_0_12px_#fb7185]" style="left:0%"></div>
+      </div>
+      <div id="gym-msg" class="text-xs font-mono text-slate-300 min-h-[1.2rem] mb-3"></div>
+      <button id="gym-btn" class="w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 text-white font-gta text-2xl tracking-wider cursor-pointer">LIFT [SPACE]</button>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: YOGA BREATHING RHYTHM ===================== -->
+  <div id="modal-yoga" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-xs w-full border border-teal-400/50 text-center">
+      <div class="font-gta text-2xl text-teal-300 mb-1">PRANA YOGA STUDIO</div>
+      <p class="text-[11px] font-mono text-slate-300 mb-4" id="yoga-phase">Inhale gently as the lotus expands...</p>
+      <div class="h-36 flex items-center justify-center mb-4">
+        <div id="yoga-ring" class="w-20 h-20 rounded-full border-4 border-teal-300 bg-teal-400/20 shadow-[0_0_30px_rgba(45,212,191,0.45)] transition-transform duration-100 flex items-center justify-center text-3xl">
+          🪷
+        </div>
+      </div>
+      <div class="text-xs font-mono text-teal-200 mb-3">CYCLES: <b id="yoga-cycles">0</b>/3</div>
+      <button id="yoga-close" class="w-full py-2 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/50 text-xs font-mono font-bold text-teal-200 cursor-pointer">FINISH EARLY</button>
+    </div>
+  </div>
+
+  <!-- ===================== MINI-GAME: SCENE 3 INTERNSHIP COUNTER ===================== -->
+  <div id="modal-apps" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-sm w-full border border-amber-400/50 text-center">
+      <div class="font-gta text-2xl text-amber-300 mb-1">CORPORATE BEGGING MARATHON</div>
+      <p class="text-[11px] text-slate-300 mb-4">Apply to 10 internships &amp; register for 5 hackathons.</p>
+      <div class="grid grid-cols-2 gap-3 mb-4">
+        <button id="app-btn-int" class="p-3 rounded-2xl bg-sky-500/20 border border-sky-400/50 hover:bg-sky-500/30 cursor-pointer">
+          <div class="text-[10px] font-mono text-sky-300">INTERNSHIPS</div>
+          <div class="text-2xl font-black text-white"><span id="app-int-c">0</span>/10</div>
+        </button>
+        <button id="app-btn-hack" class="p-3 rounded-2xl bg-violet-500/20 border border-violet-400/50 hover:bg-violet-500/30 cursor-pointer">
+          <div class="text-[10px] font-mono text-violet-300">HACKATHONS</div>
+          <div class="text-2xl font-black text-white"><span id="app-hack-c">0</span>/5</div>
+        </button>
+      </div>
+      <div id="app-banter" class="text-[11px] font-mono italic text-slate-300 min-h-[2rem] mb-3">"Keep clicking. Rejections build character."</div>
+      <button id="app-done" class="hidden w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-gta text-xl tracking-wider cursor-pointer">CONTINUE STORY →</button>
+    </div>
+  </div>
+
+  <!-- ===================== FINAL INTERVIEW SKILL-CHECK ===================== -->
+  <div id="modal-interview" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 max-w-md w-full border border-cyan-400/50 text-center">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-gta text-2xl text-cyan-300">SCENE 9: FINAL INTERVIEW</span>
+        <span class="text-xs font-mono text-amber-300">Q<b id="iv-round">1</b>/3</span>
+      </div>
+      <p id="iv-prompt" class="text-xs sm:text-sm text-slate-200 mb-3 min-h-[2.6rem]"></p>
+      <div class="relative w-full h-9 rounded-xl bg-slate-900 border border-white/20 overflow-hidden mb-3">
+        <div id="iv-zone" class="absolute top-0 bottom-0 bg-emerald-500/45 border-x-2 border-emerald-300" style="left:35%; width:24%"></div>
+        <div id="iv-cursor" class="absolute top-0 bottom-0 w-1.5 bg-amber-300 shadow-[0_0_12px_#fcd34d]" style="left:0%"></div>
+      </div>
+      <div id="iv-feedback" class="text-xs font-mono min-h-[1.2rem] mb-3 text-slate-300">Hit SPACE or LOCK IN inside the green zone!</div>
+      <button id="iv-lock" class="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-gta text-2xl tracking-wider cursor-pointer">
+        LOCK IN [SPACE]
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================== VISUALIZED 3D ENDING OVERLAY ===================== -->
+  <div id="ending-overlay" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-end p-4 pointer-events-none">
+    <div class="pointer-events-auto gta-glass rounded-3xl p-5 sm:p-6 max-w-md w-full border border-white/20">
+      <div class="flex items-center justify-between mb-1.5">
+        <span id="end-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase border">TRUE ENDING</span>
+        <span id="end-unlocked" class="text-[10px] font-mono text-amber-300">1/6 ENDINGS</span>
+      </div>
+      <h2 id="end-title" class="font-gta text-3xl sm:text-4xl text-white leading-tight mb-2"></h2>
+      <p id="end-story" class="text-xs sm:text-sm text-slate-200 leading-relaxed mb-3"></p>
+      <div id="end-stats" class="grid grid-cols-3 gap-1.5 mb-3 text-center"></div>
+      <div id="end-flags" class="text-[10px] font-mono text-slate-300 bg-slate-950/60 rounded-xl p-2.5 border border-white/10 mb-3 space-y-0.5"></div>
+      <p class="text-[10px] font-mono italic text-cyan-300 text-center mb-3">"Five semesters wasted. One semester to rewrite everything."</p>
+      <div class="flex gap-2">
+        <button id="btn-end-replay" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-gta text-xl tracking-wider cursor-pointer">
+          PLAY AGAIN
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== ENDINGS GALLERY MODAL ===================== -->
+  <div id="modal-gallery" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="gta-glass rounded-3xl p-5 sm:p-6 max-w-lg w-full border border-white/20">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-gta text-3xl text-amber-400">ENDINGS GALLERY</h3>
+        <button id="btn-gallery-close" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-mono cursor-pointer">✕</button>
+      </div>
+      <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[60vh] overflow-y-auto thin-scroll"></div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. PROCEDURAL WEB AUDIO ENGINE
+     *************************************************************************/
+    const AudioSys = {
+      ctx: null, muted: false, stepT: 0,
+      init() {
+        if (!this.ctx) {
+          try { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC(); } catch (e) {}
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tone(f, dur = 0.09, type = 'sine', vol = 0.05) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        const n = this.ctx.currentTime;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, n);
+        g.gain.setValueAtTime(vol, n);
+        g.gain.exponentialRampToValueAtTime(0.0001, n + dur);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(n); o.stop(n + dur);
+      },
+      step() { this.tone(90 + Math.random() * 25, 0.035, 'triangle', 0.018); },
+      honk() { this.tone(360, 0.14, 'sawtooth', 0.045); setTimeout(() => this.tone(360, 0.14, 'sawtooth', 0.045), 110); },
+      cash() { this.tone(987, 0.07, 'square', 0.03); setTimeout(() => this.tone(1318, 0.16, 'square', 0.035), 65); },
+      good() { this.tone(523, 0.08, 'triangle', 0.05); setTimeout(() => this.tone(784, 0.14, 'triangle', 0.05), 65); },
+      bad() { this.tone(175, 0.16, 'sawtooth', 0.045); setTimeout(() => this.tone(120, 0.2, 'sawtooth', 0.04), 85); },
+      fanfare() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, 'triangle', 0.06), i * 85)); },
+      siren() { this.tone(640, 0.16, 'sawtooth', 0.025); setTimeout(() => this.tone(480, 0.16, 'sawtooth', 0.025), 160); }
+    };
+
+    /*************************************************************************
+     * 2. PERSISTENCE, ENDINGS CATALOG & GAME STATE
+     *************************************************************************/
+    const META_KEY = 'lcr_v3_meta';
+    const SAVE_KEY = 'lcr_v3_save';
+    const ALL_ENDINGS = [
+      { id: 'balanced', title: 'The Balanced Engineer', badge: 'TRUE ENDING', color: 'emerald' },
+      { id: 'burnout', title: 'The Burned-Out Achiever', badge: 'HOLLOW VICTORY', color: 'sky' },
+      { id: 'regret', title: "People-Pleaser's Regret", badge: 'BAD ENDING', color: 'rose' },
+      { id: 'gym', title: 'Gym Bro & Rizz Redemption', badge: 'SECRET ENDING', color: 'pink' },
+      { id: 'cto', title: 'Server Savior / Startup CTO', badge: 'TECH ENDING', color: 'violet' },
+      { id: 'zen', title: 'The Zen Coder', badge: 'PEACE ENDING', color: 'teal' }
+    ];
+
+    let meta = { endings: [], bestZepto: 0, techWins: 0 };
+    try { const m = localStorage.getItem(META_KEY); if (m) meta = Object.assign(meta, JSON.parse(m)); } catch (e) {}
+    function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch (e) {} }
+
+    const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    let state = null;
+
+    function createInitialState() {
+      return {
+        week: 1, dayIdx: 0, clockLabel: '02:13 AM',
+        storyIdx: 0, // 0..9 (Prologue + Scenes 1..9)
+        floorPG: 1, // 0=G, 1=2F Room, 2=Terrace
+        floorCSE: 0, // 0=G Corridor, 1=2F Lab, 2=3F Cabin
+        stats: { cgpa: 60, placement: 25, sanity: 70, wallet: 450, energy: 70, projectXP: 0, fitness: 10 },
+        heat: 0,
+        zeptoStreak: 0, techGamesWon: 0, yogaSessions: 0,
+        flags: {
+          arguedWithHOD: false, bailedRohan: false, chasedAnanya: false,
+          teamBoundaries: false, boundaryMode: false, impressedTara: false, zeptoUnlocked: false
+        },
+        finished: false
+      };
+    }
+
+    function saveRun() { try { if (state && !state.finished) localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
+    function loadRun() { try { const s = localStorage.getItem(SAVE_KEY); if (s) { state = JSON.parse(s); return true; } } catch (e) {} return false; }
+
+    /*************************************************************************
+     * 3. THREE.JS BENGALURU OPEN-WORLD & MULTI-FLOOR ARCHITECTURE
+     *************************************************************************/
+    let renderer, scene, camera, worldGroup, endingGroup, groundMesh;
+    let hemiLight, sunLight, fogObj;
+    let aarav, vikram, sharma, rohan, ananya, kabir, tara, maya, visionCone;
+    let scooterGroup, scooterActive = false, scooterSpeed = 0;
+    let zeptoBeacon = null, zeptoActive = false, zeptoTimer = 0, zeptoTarget = null;
+    let vehicles = [], pedestrians = [], serverLEDs = [], portals = [], labelAnchors = [];
+    let keys = {}, touchDirs = { up: false, down: false, left: false, right: false };
+    let walkTarget = null, playerVelY = 0, playerOnGround = true;
+    let yawOffset = 0, isRightDragging = false, lastDragX = 0;
+    let gameMode = 'title'; // 'title', 'play', 'story', 'minigame', 'ending'
+    let nearInteract = null, sharmaCD = 0;
+    let camShot = null; // cinematic camera target during story
+    let endingParticles = null, endingTrophy = null;
+    const WORLD_BOUND = 38;
+
+    function addBox(parent, w, h, d, color, x, y, z, emissive = 0x000000, rough = 0.72) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color, emissive, roughness: rough, metalness: 0.08 })
+      );
+      m.position.set(x, y, z);
+      m.castShadow = true; m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    function createAvatar(cfg) {
+      const root = new THREE.Group();
+      const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 18), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+      shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; root.add(shadow);
+      if (cfg.ring) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.85, 24), new THREE.MeshBasicMaterial({ color: cfg.ring, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; root.add(ring);
+      }
+      const body = new THREE.Group(); root.add(body);
+      const skin = new THREE.MeshStandardMaterial({ color: cfg.skin || 0xd9a074, roughness: 0.7 });
+      const shirt = new THREE.MeshStandardMaterial({ color: cfg.shirt, roughness: 0.65 });
+      const pants = new THREE.MeshStandardMaterial({ color: cfg.pants || 0x1e293b, roughness: 0.8 });
+      const hairM = new THREE.MeshStandardMaterial({ color: cfg.hair || 0x15151a, roughness: 0.85 });
+
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.24), pants); legL.position.set(-0.15, 0.31, 0); legL.castShadow = true;
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.62, 0.24), pants); legR.position.set(0.15, 0.31, 0); legR.castShadow = true;
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.34), shirt); torso.position.y = 0.96; torso.castShadow = true;
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.56, 0.17), shirt); armL.position.set(-0.39, 0.98, 0); armL.castShadow = true;
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.56, 0.17), shirt); armR.position.set(0.39, 0.98, 0); armR.castShadow = true;
+      body.add(legL, legR, torso, armL, armR);
+
+      if (cfg.bag) {
+        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.24), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        bag.position.set(0, 0.96, -0.26); body.add(bag);
+      }
+
+      const head = new THREE.Group(); head.position.y = 1.56;
+      head.add(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.42), skin));
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.46), hairM); hair.position.y = 0.22; head.add(hair);
+      if (cfg.ponytail) {
+        const pt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.18), hairM); pt.position.set(0, -0.04, -0.26); head.add(pt);
+      }
+      const eyeM = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const eL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), eyeM); eL.position.set(-0.1, 0.02, 0.215);
+      const eR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), eyeM); eR.position.set(0.1, 0.02, 0.215);
+      head.add(eL, eR);
+      if (cfg.glasses) {
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.04), new THREE.MeshBasicMaterial({ color: 0x020617 }));
+        gl.position.set(0, 0.03, 0.22); head.add(gl);
+      }
+      if (cfg.moustache) {
+        const mu = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.04), new THREE.MeshBasicMaterial({ color: 0x475569 }));
+        mu.position.set(0, -0.09, 0.22); head.add(mu);
+      }
+      body.add(head);
+      root.userData = { body, head, armL, armR, legL, legR, phase: Math.random() * 6 };
+      return root;
+    }
+
+    function createVehicle(type) {
+      const g = new THREE.Group();
+      if (type === 'auto') {
+        addBox(g, 1.45, 0.7, 2.2, 0x16a34a, 0, 0.65, 0);
+        addBox(g, 1.42, 0.85, 1.9, 0xfacc15, 0, 1.42, -0.05);
+        addBox(g, 1.25, 0.45, 0.1, 0x0ea5e9, 0, 1.4, 0.95, 0x0284c7);
+      } else if (type === 'bus') {
+        addBox(g, 2.4, 2.3, 6.2, 0x1d4ed8, 0, 1.45, 0);
+        addBox(g, 2.46, 0.55, 5.4, 0x93c5fd, 0, 1.85, 0.2, 0x1e40af);
+        addBox(g, 2.0, 0.35, 0.1, 0xfacc15, 0, 2.45, 3.12, 0xf59e0b); // BMTC destination board
+      } else if (type === 'car') {
+        const cols = [0xe2e8f0, 0xef4444, 0x38bdf8, 0xf59e0b];
+        const col = cols[Math.floor(Math.random() * cols.length)];
+        addBox(g, 1.7, 0.68, 3.4, col, 0, 0.62, 0);
+        addBox(g, 1.5, 0.62, 1.8, 0x0f172a, 0, 1.22, -0.1);
+      } else {
+        // Scooter
+        addBox(g, 0.65, 0.75, 1.65, 0x10b981, 0, 0.58, 0);
+        addBox(g, 0.55, 0.55, 0.3, 0x7c3aed, 0, 1.15, 0.6);
+      }
+      // Headlights
+      addBox(g, 0.28, 0.18, 0.08, 0xfef08a, -0.45, 0.65, type === 'bus' ? 3.11 : 1.71, 0xfef08a);
+      addBox(g, 0.28, 0.18, 0.08, 0xfef08a, 0.45, 0.65, type === 'bus' ? 3.11 : 1.71, 0xfef08a);
+      return g;
+    }
+
+    function addTree(x, z, big = false) {
+      const h = big ? 2.8 : 1.9;
+      addBox(worldGroup, big ? 0.55 : 0.38, h, big ? 0.55 : 0.38, 0x5c3a21, x, h / 2, z);
+      const fol = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(big ? 2.0 : 1.3, 0),
+        new THREE.MeshStandardMaterial({ color: big ? 0x15803d : 0x16a34a, roughness: 0.85 })
+      );
+      fol.position.set(x, h + (big ? 1.1 : 0.7), z); fol.castShadow = true; worldGroup.add(fol);
+    }
+
+    function addLamp(x, z) {
+      addBox(worldGroup, 0.16, 4.4, 0.16, 0x334155, x, 2.2, z);
+      addBox(worldGroup, 0.52, 0.22, 0.52, 0xfef08a, x, 4.4, z, 0xf59e0b);
+    }
+
+    function initThree() {
+      const canvas = document.getElementById('game-canvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+
+      scene = new THREE.Scene();
+      fogObj = new THREE.FogExp2(0x0b1224, 0.0115);
+      scene.fog = fogObj;
+      scene.background = new THREE.Color(0x0b1224);
+
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 220);
+
+      hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.92);
+      scene.add(hemiLight);
+      sunLight = new THREE.DirectionalLight(0xfef3c7, 1.15);
+      sunLight.position.set(32, 46, 26);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(1024, 1024);
+      sunLight.shadow.camera.left = -45; sunLight.shadow.camera.right = 45;
+      sunLight.shadow.camera.top = 45; sunLight.shadow.camera.bottom = -45;
+      scene.add(sunLight);
+
+      worldGroup = new THREE.Group(); scene.add(worldGroup);
+      endingGroup = new THREE.Group(); endingGroup.visible = false; scene.add(endingGroup);
+
+      buildBengaluruCity();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const ray = new THREE.Raycaster(), pt = new THREE.Vector2();
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+      canvas.addEventListener('pointerdown', (e) => {
+        if (gameMode !== 'play' || scooterActive) return;
+        AudioSys.init();
+        if (e.button === 2) { isRightDragging = true; lastDragX = e.clientX; return; }
+        pt.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pt.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        ray.setFromCamera(pt, camera);
+        const hits = ray.intersectObject(groundMesh);
+        if (hits.length > 0) {
+          walkTarget = new THREE.Vector3(
+            Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, hits[0].point.x)),
+            aarav.position.y,
+            Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, hits[0].point.z))
+          );
+        }
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (isRightDragging) { yawOffset -= (e.clientX - lastDragX) * 0.006; lastDragX = e.clientX; }
+      });
+      window.addEventListener('pointerup', () => { isRightDragging = false; });
+    }
+
+    function buildBengaluruCity() {
+      // Ground base
+      groundMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(110, 110),
+        new THREE.MeshStandardMaterial({ color: 0x1a2232, roughness: 0.95 })
+      );
+      groundMesh.rotation.x = -Math.PI / 2; groundMesh.receiveShadow = true; worldGroup.add(groundMesh);
+
+      // Road grid (Indiranagar 100ft Rd, Domlur Main, Koramangala Cross)
+      const rMat = new THREE.MeshStandardMaterial({ color: 0x0e1320, roughness: 0.92 });
+      [-18, 0, 18].forEach(pos => {
+        const h = new THREE.Mesh(new THREE.PlaneGeometry(86, 5.6), rMat);
+        h.rotation.x = -Math.PI / 2; h.position.set(0, 0.015, pos); h.receiveShadow = true; worldGroup.add(h);
+        const v = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 86), rMat);
+        v.rotation.x = -Math.PI / 2; v.position.set(pos, 0.018, 0); v.receiveShadow = true; worldGroup.add(v);
+        // Dashed yellow lines
+        for (let i = -38; i <= 38; i += 4.5) {
+          if (Math.abs(i % 18) < 3.5) continue;
+          addBox(worldGroup, 2.2, 0.02, 0.2, 0xfacc15, i, 0.025, pos);
+          addBox(worldGroup, 0.2, 0.02, 2.2, 0xfacc15, pos, 0.025, i);
+        }
+      });
+
+      // Elevated Namma Metro Pillar Line along Z = -28
+      for (let mx = -36; mx <= 36; mx += 12) {
+        addBox(worldGroup, 1.4, 8.2, 1.4, 0x64748b, mx, 4.1, -28);
+      }
+      addBox(worldGroup, 82, 1.1, 3.8, 0x94a3b8, 0, 8.5, -28);
+      addBox(worldGroup, 82, 0.35, 3.9, 0x7c3aed, 0, 9.15, -28, 0x6d28d9); // Purple line trim!
+
+      // Distant Bellandur Tech Park Skyline
+      [[-30, -35, 18], [-15, -37, 24], [8, -36, 28], [26, -35, 20]].forEach(([x, z, h]) => {
+        addBox(worldGroup, 8, h, 6, 0x0f172a, x, h / 2, z, 0x0284c7, 0.25);
+        addBox(worldGroup, 8.2, 0.4, 6.2, 0x38bdf8, x, h - 1.5, z, 0x38bdf8);
+      });
+
+      // ================================================================
+      // 1. MULTI-FLOOR PG BUILDING (at x=-9, z=-9) — G / 2F Room / R Terrace
+      // ================================================================
+      const pgX = -9, pgZ = -9;
+      // Floor 0: Lobby
+      addBox(worldGroup, 9.6, 0.3, 8.2, 0x334155, pgX, 0.15, pgZ);
+      addBox(worldGroup, 9.6, 3.0, 0.35, 0x475569, pgX, 1.65, pgZ - 3.9);
+      addBox(worldGroup, 0.35, 3.0, 8.2, 0x475569, pgX - 4.6, 1.65, pgZ);
+      // Floor 1 (y=3.2): Aarav's PG Room (open front!)
+      addBox(worldGroup, 9.6, 0.3, 8.2, 0x1e293b, pgX, 3.2, pgZ);
+      addBox(worldGroup, 9.6, 3.0, 0.35, 0x334155, pgX, 4.7, pgZ - 3.9);
+      addBox(worldGroup, 0.35, 3.0, 8.2, 0x334155, pgX - 4.6, 4.7, pgZ);
+      addBox(worldGroup, 2.2, 0.55, 1.2, 0x38bdf8, pgX - 2.6, 3.6, pgZ - 2.4); // Bed
+      addBox(worldGroup, 2.4, 0.8, 1.1, 0x5c3a21, pgX + 1.5, 3.7, pgZ - 2.6); // Study desk
+      addBox(worldGroup, 0.85, 0.55, 0.1, 0x0ea5e9, pgX + 1.5, 4.35, pgZ - 2.7, 0x0284c7); // Laptop glow
+      // Floor 2 (y=6.4): PG Terrace
+      addBox(worldGroup, 9.8, 0.35, 8.4, 0x475569, pgX, 6.4, pgZ);
+      addBox(worldGroup, 9.8, 0.75, 0.25, 0x64748b, pgX, 6.9, pgZ - 4.0);
+      addBox(worldGroup, 1.6, 1.7, 1.6, 0x1e293b, pgX - 3.2, 7.4, pgZ - 2.6); // Water tank
+      for (let fx = pgX - 4; fx <= pgX + 4; fx += 2) addBox(worldGroup, 0.2, 0.2, 0.2, 0xfef08a, fx, 8.4, pgZ + 3.8, 0xf59e0b);
+      addBox(worldGroup, 3.6, 0.75, 0.2, 0x0f172a, pgX, 6.9, pgZ + 4.15, 0x38bdf8); // Sign
+
+      // ================================================================
+      // 2. MULTI-FLOOR CSE COLLEGE (at x=9, z=-9) — G Corridor / 2F Lab / 3F Cabin
+      // ================================================================
+      const csX = 9, csZ = -9;
+      // Floor 0: Corridor
+      addBox(worldGroup, 10.6, 0.3, 8.2, 0x475569, csX, 0.15, csZ);
+      addBox(worldGroup, 10.6, 3.0, 0.35, 0x64748b, csX, 1.65, csZ - 3.9);
+      addBox(worldGroup, 0.35, 3.0, 8.2, 0x64748b, csX + 5.1, 1.65, csZ);
+      // Floor 1 (y=3.2): Project Lab & Library
+      addBox(worldGroup, 10.6, 0.3, 8.2, 0x1e293b, csX, 3.2, csZ);
+      addBox(worldGroup, 10.6, 3.0, 0.35, 0x475569, csX, 4.7, csZ - 3.9);
+      addBox(worldGroup, 3.8, 0.75, 1.2, 0x334155, csX - 1.5, 3.7, csZ - 1.5); // Lab table
+      addBox(worldGroup, 0.8, 0.55, 0.1, 0x10b981, csX - 2.3, 4.35, csZ - 1.6, 0x10b981);
+      addBox(worldGroup, 0.8, 0.55, 0.1, 0x38bdf8, csX - 0.7, 4.35, csZ - 1.6, 0x38bdf8);
+      addBox(worldGroup, 1.4, 2.2, 0.6, 0x78350f, csX + 3.2, 4.45, csZ - 3.2); // Bookshelf
+      // Floor 2 (y=6.4): Sharma's Cabin & Placement Cell
+      addBox(worldGroup, 10.6, 0.3, 8.2, 0x334155, csX, 6.4, csZ);
+      addBox(worldGroup, 10.6, 3.0, 0.35, 0x991b1b, csX, 7.9, csZ - 3.9);
+      addBox(worldGroup, 2.6, 0.85, 1.3, 0x5c3a21, csX, 7.0, csZ - 1.8); // Interview desk
+      addBox(worldGroup, 4.8, 0.8, 0.2, 0x0f172a, csX, 9.6, csZ + 4.0, 0xef4444); // CSE sign
+
+      // ================================================================
+      // 3. CANTEEN & DARSHINI (at x=-9, z=9)
+      // ================================================================
+      addBox(worldGroup, 8.5, 3.4, 6.2, 0x78350f, -9, 1.7, 10.2);
+      addBox(worldGroup, 9.4, 0.35, 7.6, 0xd97706, -9, 3.6, 9.6);
+      addBox(worldGroup, 3.8, 0.8, 0.2, 0x0f172a, -9, 4.1, 6.9, 0xf59e0b);
+      addBox(worldGroup, 1.6, 0.75, 1.6, 0x92400e, -11, 0.4, 6.4);
+      addBox(worldGroup, 1.6, 0.75, 1.6, 0x92400e, -7, 0.4, 6.4);
+
+      // ================================================================
+      // 4. SERVER ROOM / TECH HUB (at x=9, z=9)
+      // ================================================================
+      addBox(worldGroup, 8.6, 4.4, 6.4, 0x0f172a, 9, 2.2, 10.2, 0x0369a1, 0.25);
+      for (let sx = 6.2; sx <= 11.8; sx += 1.4) {
+        addBox(worldGroup, 0.9, 2.6, 0.9, 0x1e293b, sx, 1.3, 6.5);
+        const led = addBox(worldGroup, 0.18, 0.18, 0.1, sx % 2 === 0 ? 0x10b981 : 0xef4444, sx, 2.1, 6.02, sx % 2 === 0 ? 0x10b981 : 0xef4444);
+        serverLEDs.push(led);
+      }
+      addBox(worldGroup, 3.8, 0.75, 0.2, 0x020617, 9, 4.8, 7.0, 0x10b981);
+
+      // ================================================================
+      // 5. IRON & CODE GYM (at x=-27, z=9)
+      // ================================================================
+      addBox(worldGroup, 9.2, 4.2, 7.0, 0x1f2937, -27, 2.1, 9);
+      addBox(worldGroup, 9.2, 0.2, 6.8, 0x111827, -27, 0.1, 9);
+      addBox(worldGroup, 2.2, 0.55, 0.9, 0xdc2626, -29, 0.45, 7.2); // Bench press
+      addBox(worldGroup, 2.0, 0.12, 0.12, 0xcbd5e1, -29, 1.1, 7.2); // Barbell
+      addBox(worldGroup, 2.6, 0.9, 0.7, 0x374151, -25, 0.45, 7.2); // Dumbbell rack
+      addBox(worldGroup, 4.2, 0.85, 0.2, 0x09090b, -27, 4.6, 5.5, 0xf43f5e); // Gym neon sign
+
+      // ================================================================
+      // 6. ULSOOR-INSPIRED MINI LAKE & PRANA YOGA STUDIO (at x=27, z=9)
+      // ================================================================
+      const lake = new THREE.Mesh(new THREE.CircleGeometry(6.8, 28), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.25, roughness: 0.18, metalness: 0.35 }));
+      lake.rotation.x = -Math.PI / 2; lake.position.set(27.5, 0.04, 12.5); worldGroup.add(lake);
+      addBox(worldGroup, 6.5, 0.3, 4.5, 0x92400e, 26.5, 0.2, 6.8); // Wooden yoga deck
+      addBox(worldGroup, 1.8, 0.06, 0.85, 0x2dd4bf, 25.0, 0.38, 6.8); // Yoga mat
+      addBox(worldGroup, 1.8, 0.06, 0.85, 0xf472b6, 28.0, 0.38, 6.8);
+      addTree(33, 9, true); addTree(22, 16, true);
+
+      // ================================================================
+      // 7. ZEPTO DARK STORE (at x=27, z=-9) + FILLER BUILDINGS
+      // ================================================================
+      addBox(worldGroup, 8.2, 4.4, 6.4, 0x4c1d95, 27, 2.2, -9, 0x5b21b6);
+      addBox(worldGroup, 4.2, 0.9, 0.2, 0x0f172a, 27, 4.6, -5.75, 0x10b981); // Zepto sign
+
+      // Rich Filler Buildings across the city
+      const fillers = [
+        [-27, -9, 7.5, 8.5, 6.5, 0x334155], // Apartment block
+        [-27, -21, 7, 5.5, 6, 0x7c2d12], // Udupi cafe
+        [27, -21, 7, 6.5, 6, 0x1e3a8a], // Coworking hub
+        [-9, 27, 7, 6, 6, 0x065f46], // Medical shop / ATM
+        [9, 27, 7.5, 7, 6, 0x3f3f46], // Xerox / print shop
+        [-27, 27, 8, 9, 7, 0x475569], // Residential tower
+        [27, 27, 7, 4.8, 6, 0x854d0e] // Darshini annex
+      ];
+      fillers.forEach(([x, z, w, h, d, col]) => {
+        addBox(worldGroup, w, h, d, col, x, h / 2, z);
+        addBox(worldGroup, w + 0.3, 0.35, d + 0.3, 0x0f172a, x, h + 0.15, z);
+        // Window strips
+        for (let wy = 1.6; wy < h - 0.8; wy += 1.9) {
+          addBox(worldGroup, w - 1.4, 0.65, 0.12, 0x38bdf8, x, wy, z + d / 2 + 0.02, 0x0284c7);
+        }
+      });
+
+      // Streetlights & trees
+      [[-3.8, -3.8], [3.8, -3.8], [-3.8, 3.8], [3.8, 3.8], [-21.8, -3.8], [21.8, -3.8], [-21.8, 21.8], [21.8, 21.8]].forEach(([x, z]) => addLamp(x, z));
+      [[-15, -3], [15, -3], [-15, 15], [15, 15], [-34, 0], [34, 0], [0, 34]].forEach(([x, z]) => addTree(x, z, false));
+
+      // Glowing Activity Portals
+      function addPortal(id, label, x, z, y, colorHex, actionText) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.14, 12, 28), new THREE.MeshBasicMaterial({ color: colorHex }));
+        ring.rotation.x = Math.PI / 2; ring.position.set(x, y + 0.18, z); worldGroup.add(ring);
+        portals.push({ id, label, x, z, y, mesh: ring, actionText, color: colorHex });
+      }
+      addPortal('zepto', 'ZEPTO SCOOTER', 27, -4.4, 0, 0x10b981, 'RIDE ZEPTO SCOOTER');
+      addPortal('debug', 'DEBUG CODE', 7.5, -6.5, 3.2, 0x38bdf8, 'DEBUG THE CODE');
+      addPortal('server', 'SERVER FIX', 9, 5.2, 0, 0x22c55e, 'FIX SERVER CABLES');
+      addPortal('commit', 'COMMIT RUSH', -7.5, -6.8, 3.2, 0xf59e0b, 'COMMIT RUSH');
+      addPortal('unhinged', 'UNHINGED APP', -9, 5.2, 0, 0xf472b6, 'OPEN UNHINGED');
+      addPortal('gym', 'TRAIN w/ KABIR', -27, 4.6, 0, 0xf43f5e, 'BENCH PRESS MINI-GAME');
+      addPortal('tara', 'TALK TO TARA', -24, 4.6, 0, 0xf9a8d4, 'CHAT WITH TARA');
+      addPortal('yoga', 'PRANA YOGA', 26.5, 5.0, 0, 0x2dd4bf, 'YOGA BREATHING');
+
+      // Zepto Drop-off Beacon
+      zeptoBeacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.6, 1.6, 10, 20, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.48, side: THREE.DoubleSide })
+      );
+      zeptoBeacon.visible = false; worldGroup.add(zeptoBeacon);
+
+      // 3D Rideable Zepto Scooter
+      scooterGroup = new THREE.Group();
+      addBox(scooterGroup, 0.72, 0.72, 1.75, 0x10b981, 0, 0.56, 0, 0x059669);
+      addBox(scooterGroup, 0.62, 0.6, 0.35, 0x7c3aed, 0, 1.15, 0.62);
+      addBox(scooterGroup, 0.5, 0.5, 0.45, 0x7c3aed, 0, 1.15, -0.68); // Delivery bag
+      addBox(scooterGroup, 0.28, 0.18, 0.1, 0xfef08a, 0, 1.05, 0.84, 0xfef08a); // Headlight
+      scooterGroup.position.set(27, 0, -4.4);
+      worldGroup.add(scooterGroup);
+
+      // Story & Side Characters
+      aarav = createAvatar({ shirt: 0x2563eb, pants: 0x0f172a, bag: true });
+      aarav.position.set(-8.5, 3.2, -7.2); // Starts inside PG 2F Room!
+      worldGroup.add(aarav);
+
+      vikram = createAvatar({ shirt: 0x0891b2, glasses: true, ring: 0x22d3ee });
+      vikram.position.set(-10.8, 3.2, -7.2); worldGroup.add(vikram);
+
+      sharma = createAvatar({ shirt: 0xfef3c7, pants: 0x334155, hair: 0x94a3b8, glasses: true, moustache: true, ring: 0xef4444 });
+      sharma.position.set(9, 0, -6.5); worldGroup.add(sharma);
+      const coneGeo = new THREE.ConeGeometry(2.8, 5.8, 20, 1, true);
+      coneGeo.translate(0, -2.9, 0); coneGeo.rotateX(-Math.PI / 2);
+      visionCone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      visionCone.position.y = 0.25; sharma.add(visionCone);
+
+      rohan = createAvatar({ shirt: 0xdc2626, hair: 0x09090b, ring: 0xf97316 });
+      rohan.position.set(17.5, 0, 2); worldGroup.add(rohan);
+
+      ananya = createAvatar({ shirt: 0xf43f5e, ponytail: true, ring: 0xf472b6 });
+      ananya.position.set(-9, 0, 6.2); worldGroup.add(ananya);
+
+      kabir = createAvatar({ shirt: 0x111827, skin: 0xb47b52, ring: 0xf43f5e });
+      kabir.position.set(-28.5, 0, 5.6); worldGroup.add(kabir);
+
+      tara = createAvatar({ shirt: 0xf472b6, ponytail: true, ring: 0xf9a8d4 });
+      tara.position.set(-24.2, 0, 5.6); worldGroup.add(tara);
+
+      maya = createAvatar({ shirt: 0x14b8a6, ponytail: true, ring: 0x2dd4bf });
+      maya.position.set(26.5, 0.35, 6.6); worldGroup.add(maya);
+
+      // Ambient Traffic Vehicles looping on city roads
+      const vDefs = [
+        { type: 'auto', axis: 'x', lane: 1.4, z: 0, x: -24, speed: 6.5, dir: 1 },
+        { type: 'bus', axis: 'x', lane: -1.4, z: 18, x: 22, speed: 5.2, dir: -1 },
+        { type: 'car', axis: 'x', lane: 1.4, z: -18, x: -10, speed: 8.4, dir: 1 },
+        { type: 'scooter', axis: 'z', lane: 1.4, x: 0, z: -20, speed: 7.2, dir: 1 },
+        { type: 'auto', axis: 'z', lane: -1.4, x: 18, z: 14, speed: 6.0, dir: -1 },
+        { type: 'car', axis: 'z', lane: -1.4, x: -18, z: 5, speed: 7.8, dir: -1 }
+      ];
+      vDefs.forEach(vd => {
+        const mesh = createVehicle(vd.type);
+        mesh.position.set(vd.axis === 'x' ? vd.x : vd.x + vd.lane, 0, vd.axis === 'x' ? vd.z + vd.lane : vd.z);
+        mesh.rotation.y = vd.axis === 'x' ? (vd.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (vd.dir > 0 ? 0 : Math.PI);
+        worldGroup.add(mesh);
+        vehicles.push({ ...vd, mesh });
+      });
+
+      // Ambient Pedestrian NPCs (14 roaming city life characters)
+      const pedColors = [0x38bdf8, 0xfbbf24, 0xa855f7, 0x34d399, 0xf87171, 0xe2e8f0, 0xfb923c];
+      for (let i = 0; i < 14; i++) {
+        const p = createAvatar({ shirt: pedColors[i % pedColors.length] });
+        const px = -22 + (i % 7) * 7;
+        const pz = i < 7 ? 3.5 : -3.5;
+        p.position.set(px, 0, pz);
+        worldGroup.add(p);
+        pedestrians.push({ mesh: p, baseX: px, dir: Math.random() < 0.5 ? 1 : -1, speed: 1.1 + Math.random() * 0.9, range: 6 + Math.random() * 6 });
+      }
+
+      // World-space floating labels
+      const lDefs = [
+        { name: 'PG (G/2F/R)', pos: new THREE.Vector3(-9, 9.8, -9), col: 'text-sky-300' },
+        { name: 'CSE DEPT (G/2F/3F)', pos: new THREE.Vector3(9, 10.6, -9), col: 'text-rose-300' },
+        { name: 'DARSHINI CANTEEN', pos: new THREE.Vector3(-9, 5.2, 9), col: 'text-amber-300' },
+        { name: 'SERVER HUB', pos: new THREE.Vector3(9, 5.8, 9), col: 'text-emerald-300' },
+        { name: 'IRON & CODE GYM', pos: new THREE.Vector3(-27, 5.8, 9), col: 'text-rose-400' },
+        { name: 'PRANA YOGA LAKE', pos: new THREE.Vector3(26.5, 4.0, 9), col: 'text-teal-300' },
+        { name: 'ZEPTO STORE', pos: new THREE.Vector3(27, 5.8, -9), col: 'text-emerald-400' },
+        { name: 'VIKRAM', obj: vikram, col: 'text-cyan-300' },
+        { name: 'PROF. SHARMA', obj: sharma, col: 'text-red-400' },
+        { name: 'ROHAN', obj: rohan, col: 'text-orange-400' },
+        { name: 'ANANYA', obj: ananya, col: 'text-pink-300' },
+        { name: 'COACH KABIR', obj: kabir, col: 'text-rose-300' },
+        { name: 'TARA', obj: tara, col: 'text-pink-200' },
+        { name: 'MAYA', obj: maya, col: 'text-teal-200' }
+      ];
+      const box = document.getElementById('world-labels');
+      box.innerHTML = '';
+      labelAnchors = lDefs.map(d => {
+        const el = document.createElement('div');
+        el.className = `absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded bg-black/55 border border-white/15 font-mono text-[8px] font-bold tracking-wider whitespace-nowrap ${d.col}`;
+        el.textContent = d.name;
+        box.appendChild(el);
+        return { ...d, el };
+      });
+    }
+
+    /*************************************************************************
+     * 4. HUD, POPUPS, BANNERS & CIRCULAR RADAR
+     *************************************************************************/
+    function projectToScreen(v) {
+      const p = v.clone().project(camera);
+      return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight, z: p.z };
+    }
+
+    function applyDelta(deltas) {
+      const s = state.stats;
+      const map = { cgpa: 'CGPA', placement: 'PLC', sanity: 'SAN', wallet: '₹', energy: 'NRG', projectXP: 'XP', fitness: 'FIT' };
+      Object.entries(deltas).forEach(([k, val], idx) => {
+        if (!val) return;
+        s[k] = (s[k] || 0) + val;
+        if (['cgpa', 'placement', 'sanity', 'energy', 'fitness'].includes(k)) s[k] = Math.max(0, Math.min(100, Math.round(s[k])));
+        else s[k] = Math.max(0, Math.round(s[k]));
+        setTimeout(() => {
+          const sign = val > 0 ? '+' : '';
+          spawnPopup(`${sign}${k === 'wallet' ? '₹' + val : val + ' ' + map[k]}`, val > 0 ? '#4ade80' : '#f87171');
+        }, idx * 140);
+      });
+      updateHUD();
+      saveRun();
+    }
+
+    function spawnPopup(text, color = '#4ade80') {
+      const pos = new THREE.Vector3(aarav.position.x, aarav.position.y + 2.5, aarav.position.z);
+      const sp = projectToScreen(pos);
+      const el = document.createElement('div');
+      el.className = 'world-popup font-mono font-black text-xs sm:text-sm';
+      el.style.color = color;
+      el.style.left = `${Math.max(40, Math.min(window.innerWidth - 40, sp.x + (Math.random() - 0.5) * 40))}px`;
+      el.style.top = `${Math.max(40, Math.min(window.innerHeight - 40, sp.y))}px`;
+      el.textContent = text;
+      document.getElementById('popup-layer').appendChild(el);
+      setTimeout(() => el.remove(), 1600);
+    }
+
+    function showBanner(title, sub, colClass = 'text-amber-400') {
+      const b = document.getElementById('gta-banner');
+      document.getElementById('gta-banner-title').textContent = title;
+      document.getElementById('gta-banner-title').className = `font-gta text-5xl sm:text-7xl tracking-wider drop-shadow-[0_6px_0_rgba(0,0,0,0.88)] ${colClass}`;
+      document.getElementById('gta-banner-sub').textContent = sub;
+      b.classList.remove('hidden', 'gta-banner-anim');
+      void b.offsetWidth; b.classList.add('gta-banner-anim');
+      setTimeout(() => b.classList.add('hidden'), 2850);
+    }
+
+    function updateHUD() {
+      if (!state) return;
+      const s = state.stats;
+      document.getElementById('hud-cash').textContent = `₹${String(s.wallet).padStart(6, '0')}`;
+      document.getElementById('hud-clock').textContent = `WK ${String(state.week).padStart(2, '0')}/12 • ${DAYS[state.dayIdx]} • ${state.clockLabel}`;
+      document.querySelectorAll('#hud-stars .star').forEach((el, i) => {
+        el.className = i < Math.floor(state.heat) ? 'star text-amber-400 drop-shadow-[0_0_6px_#f59e0b]' : 'star text-slate-600/80';
+      });
+      ['cgpa', 'placement', 'sanity', 'energy', 'fitness'].forEach(k => {
+        document.getElementById(`bar-${k}`).style.width = `${s[k]}%`;
+        document.getElementById(`val-${k}`).textContent = s[k];
+      });
+      document.getElementById('bar-xp').style.width = `${Math.min(100, s.projectXP)}%`;
+      document.getElementById('val-xp').textContent = s.projectXP;
+
+      const cur = STORY[state.storyIdx];
+      document.getElementById('hud-objective').textContent = cur ? cur.objective : 'Explore Bengaluru!';
+    }
+
+    function drawRadar() {
+      const c = document.getElementById('radar-canvas');
+      if (!c || !aarav) return;
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height, cx = w / 2, cy = h / 2, sc = 1.95;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#090e1a'; ctx.fillRect(0, 0, w, h);
+
+      // Roads grid
+      ctx.fillStyle = '#1e293b';
+      [-18, 0, 18].forEach(p => {
+        ctx.fillRect(0, cy + p * sc - 4, w, 8);
+        ctx.fillRect(cx + p * sc - 4, 0, 8, h);
+      });
+      // Lake
+      ctx.fillStyle = 'rgba(2,132,199,0.55)';
+      ctx.beginPath(); ctx.arc(cx + 27.5 * sc, cy + 12.5 * sc, 11, 0, Math.PI * 2); ctx.fill();
+
+      // Side activity icons
+      const dot = (x, z, col, r = 3.2) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx + x * sc, cy + z * sc, r, 0, Math.PI * 2); ctx.fill(); };
+      dot(27, -4.4, '#10b981', 4); // Zepto
+      dot(9, 5.2, '#22d3ee', 3.5); // Server
+      dot(-27, 4.6, '#f43f5e', 3.5); // Gym
+      dot(26.5, 5.0, '#2dd4bf', 3.5); // Yoga
+
+      // Traffic dots
+      vehicles.forEach(v => dot(v.mesh.position.x, v.mesh.position.z, 'rgba(255,255,255,0.45)', 1.8));
+
+      // Active Story Objective yellow blip
+      const cur = STORY[state.storyIdx];
+      if (cur) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath(); ctx.arc(cx + cur.pos.x * sc, cy + cur.pos.z * sc, 4.5 + Math.sin(performance.now() * 0.008) * 1.2, 0, Math.PI * 2); ctx.fill();
+      }
+      if (zeptoActive && zeptoTarget) {
+        dot(zeptoTarget.x, zeptoTarget.z, '#4ade80', 5);
+      }
+
+      // Player arrow
+      const pPos = scooterActive ? scooterGroup.position : aarav.position;
+      ctx.save();
+      ctx.translate(cx + pPos.x * sc, cy + pPos.z * sc);
+      ctx.rotate(-(scooterActive ? scooterGroup.rotation.y : aarav.rotation.y));
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4.5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-4.5, 5); ctx.closePath();
+      ctx.fill(); ctx.restore();
+    }
+
+    /*************************************************************************
+     * 5. EXACT ACT-BY-ACT STORYLINE & CINEMATIC CAMERA
+     *************************************************************************/
+    const STORY = [
+      {
+        tag: 'PROLOGUE', objective: 'PG 2F Room: Start your Redemption Arc',
+        pos: new THREE.Vector3(-8.5, 3.2, -7.2), clock: '02:13 AM', week: 1,
+        cam: { pos: new THREE.Vector3(-5.2, 5.4, -3.5), look: new THREE.Vector3(-9, 4.3, -7.6) },
+        lines: [
+          { s: 'NARRATOR', t: 'Bengaluru PG room, 2:13 AM. Five semesters wasted. Last GitHub commit: 4 months ago. Bank balance: ₹450.' },
+          { s: 'AARAV', t: '"Fuck." Classmates are announcing internships on LinkedIn. I open a blank doc: SEMESTER 6: REDEMPTION ARC.' }
+        ]
+      },
+      {
+        tag: 'ACT 1 • SCENE 1', objective: 'CSE Corridor (G): Face Prof. R.K. Sharma',
+        pos: new THREE.Vector3(9, 0, -6.5), clock: '08:55 AM', week: 2,
+        cam: { pos: new THREE.Vector3(12.2, 1.4, -3.0), look: new THREE.Vector3(9, 1.45, -6.6) }, // Low-angle HOD shot
+        lines: [
+          { s: 'PROF. SHARMA', t: '"Mr. Aarav. Untucked shirt, no ID card, five minutes late! Excuses don\'t compile code. 85% attendance & handwritten lab record by Friday, or forget your NOC."' }
+        ],
+        choices: [
+          { label: 'Apologize & cooperate ("I\'ll submit it Friday, Sir.")', delta: { cgpa: 5, sanity: -5 }, fn: () => {} },
+          { label: 'Argue back ("Handwritten records are outdated!")', delta: { cgpa: -10, sanity: -10 }, fn: () => { state.flags.arguedWithHOD = true; state.heat = Math.min(5, state.heat + 2); } }
+        ]
+      },
+      {
+        tag: 'ACT 1 • SCENE 2', objective: 'PG 2F Room: Answer Rohan\'s 10:30 PM Call',
+        pos: new THREE.Vector3(-10.2, 3.2, -7.2), clock: '10:30 PM', week: 3,
+        cam: { pos: new THREE.Vector3(-6.8, 5.2, -3.8), look: new THREE.Vector3(-10, 4.4, -7.2) },
+        lines: [
+          { s: 'ROHAN', t: '"Bro! Emergency! Traffic police caught us on Indiranagar 100ft Road without helmets. Short ₹1,500! Don\'t ditch us!"' },
+          { s: 'VIKRAM', t: '"Aarav, your online coding test starts in 20 minutes. Let Rohan call his own family."' }
+        ],
+        choices: [
+          { label: 'Bail out Rohan (-₹1,500, miss test)', delta: { wallet: -450, placement: -15, sanity: -10 }, fn: () => { state.flags.bailedRohan = true; } },
+          { label: 'Set a boundary (Focus on placement test)', delta: { placement: 10, sanity: 10 }, fn: () => {} }
+        ]
+      },
+      {
+        tag: 'ACT 1 • SCENE 3', objective: 'CSE 2F Lab: Corporate Begging Marathon',
+        pos: new THREE.Vector3(8.5, 3.2, -7.2), clock: '03:20 PM', week: 4,
+        cam: { pos: new THREE.Vector3(5.5, 5.2, -3.5), look: new THREE.Vector3(9, 4.4, -7.4) },
+        lines: [
+          { s: 'VIKRAM', t: '"You have five hackathon registrations and zero functioning projects?"' },
+          { s: 'AARAV', t: '"It\'s called potential, bro." — Let\'s apply to 10 internships & 5 hackathons!' }
+        ],
+        onEnd: () => openAppsMiniGame()
+      },
+      {
+        tag: 'ACT 2 • SCENE 4', objective: 'College Canteen: Talk to Ananya',
+        pos: new THREE.Vector3(-9, 0, 6.2), clock: '04:15 PM', week: 5,
+        cam: { pos: new THREE.Vector3(-5.8, 2.2, 3.2), look: new THREE.Vector3(-9, 1.35, 6.2) },
+        lines: [
+          { s: 'ANANYA', t: '"Every time we talk, it\'s just placements or attendance. Don\'t text me until you figure out what actually matters to you."' },
+          { s: 'NARRATOR', t: 'Aarav opens UNHINGED to distract himself...' }
+        ],
+        choices: [
+          { label: 'Chase & apologize (Skip study, coffee -₹600)', delta: { cgpa: -15, wallet: -450, sanity: -15 }, fn: () => { state.flags.chasedAnanya = true; } },
+          { label: 'Protect your peace (DND & study for exams)', delta: { cgpa: 10, sanity: 5 }, fn: () => {} }
+        ],
+        onEnd: () => startUnhinged()
+      },
+      {
+        tag: 'ACT 2 • SCENE 5', objective: 'PG 2F Room: Subscription Poverty Arc',
+        pos: new THREE.Vector3(-8.5, 3.2, -7.2), clock: '11:45 PM', week: 6,
+        cam: { pos: new THREE.Vector3(-5.8, 5.2, -4.0), look: new THREE.Vector3(-8.5, 4.3, -7.5) },
+        lines: [
+          { s: 'AARAV', t: '"Bro, even the AI is richer than me. ₹450 in my account..."' },
+          { s: 'VIKRAM', t: '"Don\'t compete with their subscriptions. Compete with what you can actually build. Also, Zepto scooter shifts are open!"' }
+        ],
+        choices: [
+          { label: 'Take extra shifts (+₹700, -25 NRG, -10 PLC)', delta: { wallet: 700, energy: -25, placement: -10 }, fn: () => { state.flags.zeptoUnlocked = true; } },
+          { label: 'Limit shifts & protect study (+₹250, +10 PLC)', delta: { wallet: 250, energy: -5, placement: 10, sanity: 5 }, fn: () => { state.flags.zeptoUnlocked = true; } }
+        ]
+      },
+      {
+        tag: 'ACT 2 • SCENE 6', objective: 'CSE 2F Lab: The Toxic Project Team',
+        pos: new THREE.Vector3(8.5, 3.2, -7.2), clock: '02:00 PM', week: 7,
+        cam: { pos: new THREE.Vector3(11.8, 5.2, -3.5), look: new THREE.Vector3(8.5, 4.3, -7.2) },
+        lines: [
+          { s: 'TEAMMATE', t: '"Bro, the UI isn\'t looking professional." Aarav: "Have you even opened the repo?"' }
+        ],
+        choices: [
+          { label: 'Do everything yourself (+30 XP, -25 NRG, -15 SAN)', delta: { projectXP: 30, energy: -25, sanity: -15, placement: 5 }, fn: () => {} },
+          { label: 'Establish boundaries & track commits (+20 XP, +10 SAN)', delta: { projectXP: 20, energy: -10, sanity: 10, placement: 10 }, fn: () => { state.flags.teamBoundaries = true; } }
+        ]
+      },
+      {
+        tag: 'ACT 3 • SCENE 7', objective: 'PG Terrace (R): Midnight Tea w/ Vikram',
+        pos: new THREE.Vector3(-9, 6.4, -7.2), clock: '01:00 AM', week: 8,
+        cam: { pos: new THREE.Vector3(-4.5, 8.6, -2.5), look: new THREE.Vector3(-9, 7.6, -7.2) },
+        lines: [
+          { s: 'VIKRAM', t: '"You spent 70% of this semester fixing other people\'s problems. Flip that ratio. Stop explaining yourself to people committed to misunderstanding you."' }
+        ],
+        choices: [
+          { label: 'Commit to the reset (Unlock BOUNDARY MODE)', delta: { sanity: 15, placement: 10 }, fn: () => { state.flags.boundaryMode = true; } },
+          { label: 'Stay stuck in self-pity (-10 SAN)', delta: { sanity: -10 }, fn: () => {} }
+        ]
+      },
+      {
+        tag: 'ACT 3 • SCENE 8', objective: 'CSE 3F Cabin: Outsmart Prof. Sharma',
+        pos: new THREE.Vector3(9, 6.4, -7.2), clock: '11:00 AM', week: 10,
+        cam: { pos: new THREE.Vector3(12.2, 8.2, -3.5), look: new THREE.Vector3(9, 7.5, -7.5) },
+        lines: [
+          { s: 'AARAV', t: '"Sir, here is my signed handwritten record, plus a working department attendance tracker prototype."' },
+          { s: 'PROF. SHARMA', t: '"Hmm... the UI is clean. Leave the NOC form on my table. Collect it at 4 PM."' }
+        ],
+        onEnd: () => {
+          applyDelta({ cgpa: 10, placement: 15, projectXP: 20 });
+          state.heat = 0;
+          showBanner('INTERNSHIP NOC UNLOCKED', '+10 CGPA • +15 PLC • +20 XP', 'text-emerald-400');
+          AudioSys.fanfare();
+        }
+      },
+      {
+        tag: 'ACT 4 • SCENE 9', objective: 'CSE 3F Placement Cell: The Final Interview',
+        pos: new THREE.Vector3(9, 6.4, -7.2), clock: '11:30 AM', week: 12,
+        cam: { pos: new THREE.Vector3(6.2, 8.1, -3.6), look: new THREE.Vector3(9, 7.5, -7.5) },
+        lines: [
+          { s: 'INTERVIEWER', t: '"Your resume shows a solid attendance tracking system. How do you handle high-pressure deadlines when multiple stakeholders pull you in different directions?"' },
+          { s: 'AARAV', t: '"Saying yes to everything means delivering nothing well. Now I prioritize core deliverables, set boundaries early, and ship quality work."' }
+        ],
+        onEnd: () => startFinalInterview()
+      }
+    ];
+
+    let dlgLineIdx = 0;
+    function startStoryScene(idx) {
+      const sc = STORY[idx];
+      if (!sc) return;
+      gameMode = 'story';
+      state.week = sc.week; state.clockLabel = sc.clock;
+      camShot = sc.cam;
+      document.getElementById('lb-top').classList.add('active');
+      document.getElementById('lb-bot').classList.add('active');
+      document.getElementById('interact-prompt').classList.add('hidden');
+      dlgLineIdx = 0;
+      renderDialogueLine(sc);
+      document.getElementById('dialogue-overlay').classList.remove('hidden');
+      updateHUD();
+    }
+
+    function renderDialogueLine(sc) {
+      const line = sc.lines[dlgLineIdx];
+      document.getElementById('dlg-speaker').textContent = line.s;
+      document.getElementById('dlg-scene-tag').textContent = sc.tag;
+      document.getElementById('dlg-text').textContent = line.t;
+      const chBox = document.getElementById('dlg-choices');
+      const nextBtn = document.getElementById('dlg-next');
+      chBox.innerHTML = '';
+
+      if (dlgLineIdx < sc.lines.length - 1) {
+        nextBtn.classList.remove('hidden');
+      } else if (sc.choices && sc.choices.length) {
+        nextBtn.classList.add('hidden');
+        sc.choices.forEach(ch => {
+          const btn = document.createElement('button');
+          btn.className = 'w-full text-left px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-amber-400/20 border border-white/15 hover:border-amber-400/50 text-xs font-semibold text-white cursor-pointer transition';
+          btn.textContent = ch.label;
+          btn.onclick = () => {
+            if (ch.delta) applyDelta(ch.delta);
+            if (ch.fn) ch.fn();
+            AudioSys.good();
+            finishStoryScene(sc);
+          };
+          chBox.appendChild(btn);
+        });
+      } else {
+        nextBtn.classList.remove('hidden');
+      }
+    }
+
+    function finishStoryScene(sc) {
+      document.getElementById('dialogue-overlay').classList.add('hidden');
+      document.getElementById('lb-top').classList.remove('active');
+      document.getElementById('lb-bot').classList.remove('active');
+      camShot = null;
+      if (state.storyIdx < STORY.length - 1) state.storyIdx++;
+      gameMode = 'play';
+      updateHUD();
+      saveRun();
+      if (sc.onEnd) sc.onEnd();
+    }
+
+    /*************************************************************************
+     * 6. MINI-GAMES (ZEPTO SCOOTER, DEBUG, SERVER, COMMIT, GYM, YOGA, APPS)
+     *************************************************************************/
+    // Scene 3: 10 Internships / 5 Hackathons
+    function openAppsMiniGame() {
+      gameMode = 'minigame';
+      let intC = 0, hackC = 0;
+      const mod = document.getElementById('modal-apps');
+      mod.classList.remove('hidden'); mod.classList.add('flex');
+      document.getElementById('app-int-c').textContent = '0';
+      document.getElementById('app-hack-c').textContent = '0';
+      document.getElementById('app-done').classList.add('hidden');
+      const check = () => {
+        if (intC >= 10 && hackC >= 5) document.getElementById('app-done').classList.remove('hidden');
+      };
+      document.getElementById('app-btn-int').onclick = () => {
+        if (intC < 10) { intC++; document.getElementById('app-int-c').textContent = intC; AudioSys.step(); check(); }
+      };
+      document.getElementById('app-btn-hack').onclick = () => {
+        if (hackC < 5) { hackC++; document.getElementById('app-hack-c').textContent = hackC; AudioSys.good(); check(); }
+      };
+      document.getElementById('app-done').onclick = () => {
+        mod.classList.add('hidden'); mod.classList.remove('flex');
+        applyDelta({ placement: 10, projectXP: 15 });
+        showBanner('MARATHON COMPLETE', '+10 PLC • +15 XP', 'text-cyan-300');
+        gameMode = 'play';
+      };
+    }
+
+    // ZEPTO 3D SCOOTER DELIVERY
+    function toggleZeptoScooter(start) {
+      if (start) {
+        scooterActive = true; zeptoActive = true; zeptoTimer = 32; scooterSpeed = 0;
+        const spots = [new THREE.Vector3(-9, 0, 5.5), new THREE.Vector3(9, 0, -5), new THREE.Vector3(-27, 0, 4.5), new THREE.Vector3(26.5, 0, 4.5), new THREE.Vector3(-9, 0, -4.5)];
+        zeptoTarget = spots[Math.floor(Math.random() * spots.length)];
+        zeptoBeacon.position.set(zeptoTarget.x, 5, zeptoTarget.z); zeptoBeacon.visible = true;
+        document.getElementById('hud-zepto').classList.remove('hidden');
+        showBanner('ZEPTO DELIVERY', 'RACE TO THE GREEN BEACON!', 'text-emerald-400');
+        AudioSys.honk();
+      } else {
+        scooterActive = false; zeptoActive = false; zeptoBeacon.visible = false;
+        aarav.position.set(scooterGroup.position.x + 1.2, 0, scooterGroup.position.z);
+        aarav.visible = true;
+        document.getElementById('hud-zepto').classList.add('hidden');
+      }
+    }
+
+    // DEBUG THE CODE
+    const DBG_QS = [
+      { lines: ['function sum(arr) {', '  let s = 0;', '  for (let i = 0; i <= arr.length; i++)', '    s += arr[i];', '  return s;', '}'], bug: 2, fixes: ['for (let i = 0; i < arr.length; i++)', 'let s = 1;', 'return arr;'], ans: 0 },
+      { lines: ['async function getData(url) {', '  const res = fetch(url);', '  return res.json();', '}'], bug: 1, fixes: ['const res = await fetch(url);', 'return url;', 'async res = fetch(url);'], ans: 0 },
+      { lines: ['def is_even(n):', '  if n % 2 = 0:', '    return True', '  return False'], bug: 1, fixes: ['if n % 2 == 0:', 'if n / 2 = 0:', 'return n'], ans: 0 }
+    ];
+    let dbgTimerInt = null;
+    function startDebugGame() {
+      gameMode = 'minigame'; let round = 0, time = 25, picked = false;
+      const mod = document.getElementById('modal-debug');
+      mod.classList.remove('hidden'); mod.classList.add('flex');
+      const loadQ = () => {
+        picked = false;
+        const q = DBG_QS[round];
+        document.getElementById('dbg-round').textContent = round + 1;
+        document.getElementById('dbg-msg').textContent = 'Step 1: Click the buggy line!';
+        document.getElementById('dbg-fixes').innerHTML = '';
+        const box = document.getElementById('dbg-code'); box.innerHTML = '';
+        q.lines.forEach((ln, i) => {
+          const d = document.createElement('div');
+          d.className = 'px-2 py-1 rounded cursor-pointer hover:bg-white/10 text-slate-200';
+          d.textContent = `${i + 1} | ${ln}`;
+          d.onclick = () => {
+            if (i === q.bug) {
+              d.className = 'px-2 py-1 rounded bg-rose-500/30 border border-rose-400 text-rose-200';
+              document.getElementById('dbg-msg').textContent = 'Step 2: Pick the right fix!';
+              const fbox = document.getElementById('dbg-fixes'); fbox.innerHTML = '';
+              q.fixes.forEach((fx, fi) => {
+                const fb = document.createElement('button');
+                fb.className = 'py-2 px-3 rounded-xl bg-white/10 hover:bg-emerald-500/25 border border-white/15 text-xs font-mono text-left text-white cursor-pointer';
+                fb.textContent = fx;
+                fb.onclick = () => {
+                  if (fi === q.ans) {
+                    AudioSys.good(); round++;
+                    if (round >= DBG_QS.length) {
+                      clearInterval(dbgTimerInt); mod.classList.add('hidden'); mod.classList.remove('flex');
+                      gameMode = 'play'; state.techGamesWon++; meta.techWins++; saveMeta();
+                      applyDelta({ placement: 10, projectXP: 20, wallet: 150 });
+                      showBanner('DEBUGGED!', '+20 XP • +10 PLC • +₹150', 'text-cyan-300');
+                    } else loadQ();
+                  } else { AudioSys.bad(); document.getElementById('dbg-msg').textContent = 'Wrong fix! Try again.'; }
+                };
+                fbox.appendChild(fb);
+              });
+            } else { AudioSys.bad(); document.getElementById('dbg-msg').textContent = 'That line looks fine — look closer!'; }
+          };
+          box.appendChild(d);
+        });
+      };
+      loadQ();
+      clearInterval(dbgTimerInt);
+      dbgTimerInt = setInterval(() => {
+        time--; document.getElementById('dbg-time').textContent = time;
+        if (time <= 0) { clearInterval(dbgTimerInt); mod.classList.add('hidden'); mod.classList.remove('flex'); gameMode = 'play'; }
+      }, 1000);
+      document.getElementById('dbg-close').onclick = () => { clearInterval(dbgTimerInt); mod.classList.add('hidden'); mod.classList.remove('flex'); gameMode = 'play'; };
+    }
+
+    // SERVER ROOM CABLE FIX
+    let srvInt = null;
+    function startServerFix() {
+      gameMode = 'minigame';
+      const mod = document.getElementById('modal-server');
+      mod.classList.remove('hidden'); mod.classList.add('flex');
+      const cols = ['#ef4444', '#38bdf8', '#10b981', '#facc15'];
+      const rightOrder = [...cols].sort(() => Math.random() - 0.5);
+      const lBox = document.getElementById('srv-left'), rBox = document.getElementById('srv-right'), svg = document.getElementById('srv-svg');
+      lBox.innerHTML = ''; rBox.innerHTML = ''; svg.innerHTML = '';
+      let selCol = null, selEl = null, matched = 0, time = 22;
+
+      cols.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'w-11 h-11 rounded-full border-2 border-white/60 cursor-pointer shadow-lg transition hover:scale-110';
+        b.style.background = c;
+        b.onclick = () => { selCol = c; selEl = b; AudioSys.step(); document.getElementById('srv-msg').textContent = 'Now click the matching right port!'; };
+        lBox.appendChild(b);
+      });
+      rightOrder.forEach(c => {
+        const b = document.createElement('button');
+        b.className = 'w-11 h-11 rounded-full border-2 border-white/60 cursor-pointer shadow-lg transition hover:scale-110';
+        b.style.background = c;
+        b.onclick = () => {
+          if (!selCol) return;
+          if (selCol === c) {
+            AudioSys.good(); matched++;
+            const pr = svg.getBoundingClientRect(), r1 = selEl.getBoundingClientRect(), r2 = b.getBoundingClientRect();
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', r1.left - pr.left + r1.width / 2); line.setAttribute('y1', r1.top - pr.top + r1.height / 2);
+            line.setAttribute('x2', r2.left - pr.left + r2.width / 2); line.setAttribute('y2', r2.top - pr.top + r2.height / 2);
+            line.setAttribute('stroke', c); line.setAttribute('stroke-width', '5'); line.setAttribute('stroke-linecap', 'round');
+            svg.appendChild(line);
+            selEl.disabled = true; b.disabled = true; selCol = null;
+            if (matched >= cols.length) {
+              clearInterval(srvInt);
+              setTimeout(() => {
+                mod.classList.add('hidden'); mod.classList.remove('flex');
+                gameMode = 'play'; state.techGamesWon++; meta.techWins++; saveMeta();
+                applyDelta({ projectXP: 25, placement: 10, wallet: 300 });
+                showBanner('SERVER ONLINE!', '+25 XP • +10 PLC • +₹300', 'text-emerald-400'); AudioSys.fanfare();
+              }, 350);
+            }
+          } else { AudioSys.bad(); document.getElementById('srv-msg').textContent = 'Short circuit! Wrong port!'; }
+        };
+        rBox.appendChild(b);
+      });
+      clearInterval(srvInt);
+      srvInt = setInterval(() => {
+        time--; document.getElementById('srv-time').textContent = time;
+        if (time <= 0) { clearInterval(srvInt); mod.classList.add('hidden'); mod.classList.remove('flex'); gameMode = 'play'; }
+      }, 1000);
+      document.getElementById('srv-close').onclick = () => { clearInterval(srvInt); mod.classList.add('hidden'); mod.classList.remove('flex'); gameMode = 'play'; };
+    }
+
+    // COMMIT RUSH
+    let crActive = false, crLane = 1, crScore = 0, crTime = 15, crItems = [];
+    function startCommitRush() {
+      gameMode = 'minigame'; crActive = true; crLane = 1; crScore = 0; crTime = 15; crItems = [];
+      const mod = document.getElementById('modal-commit'); mod.classList.remove('hidden'); mod.classList.add('flex');
+      const ctx = document.getElementById('commit-canvas').getContext('2d');
+      let last = performance.now(), spT = 0;
+      const tick = (now) => {
+        if (!crActive) return;
+        const dt = Math.min((now - last) / 1000, 0.05); last = now;
+        crTime -= dt; spT -= dt;
+        if (spT <= 0) { crItems.push({ lane: Math.floor(Math.random() * 3), y: -20, bad: Math.random() < 0.35, speed: 170 + Math.random() * 90 }); spT = 0.42; }
+        ctx.fillStyle = '#070b14'; ctx.fillRect(0, 0, 320, 300);
+        const px = crLane * 106.6 + 53.3;
+        ctx.fillStyle = '#38bdf8'; ctx.fillRect(px - 32, 266, 64, 14);
+        for (let i = crItems.length - 1; i >= 0; i--) {
+          const it = crItems[i]; it.y += it.speed * dt;
+          const ix = it.lane * 106.6 + 53.3;
+          ctx.fillStyle = it.bad ? '#ef4444' : '#10b981'; ctx.fillRect(ix - 15, it.y - 15, 30, 30);
+          if (it.y >= 252 && it.y <= 284 && it.lane === crLane) {
+            if (it.bad) { crScore = Math.max(0, crScore - 15); AudioSys.bad(); } else { crScore += 15; AudioSys.good(); }
+            document.getElementById('cr-score').textContent = crScore; crItems.splice(i, 1);
+          } else if (it.y > 320) crItems.splice(i, 1);
+        }
+        document.getElementById('cr-time').textContent = Math.max(0, Math.ceil(crTime));
+        if (crTime <= 0) {
+          crActive = false; gameMode = 'play'; mod.classList.add('hidden'); mod.classList.remove('flex');
+          applyDelta({ projectXP: Math.round(crScore * 0.2), wallet: Math.round(crScore * 1.5) });
+          showBanner('COMMIT RUSH DONE', `+${Math.round(crScore * 0.2)} XP`, 'text-emerald-400');
+        } else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    // UNHINGED PARODY APP
+    const UH = [
+      { e: '💻', z: 'HSR', n: 'Rhea, 20', b: '"Need someone with an M4 Mac & zero arrears."' },
+      { e: '🔀', z: 'Indiranagar', n: 'Meera, 21', b: '"Love language: merging PRs cleanly."' },
+      { e: '☕', z: 'Koramangala', n: 'Diya, 20', b: '"Looking for co-founder for chai AI wrapper."' },
+      { e: '🚀', z: 'Bellandur', n: 'Tara, 21', b: '"Only swiping right if you ship on weekends."' }
+    ];
+    let uhIdx = 0;
+    function startUnhinged() {
+      gameMode = 'minigame'; uhIdx = 0;
+      const mod = document.getElementById('modal-unhinged'); mod.classList.remove('hidden'); mod.classList.add('flex');
+      document.getElementById('uh-msg').textContent = ''; showUhCard();
+    }
+    function showUhCard() {
+      const p = UH[uhIdx];
+      document.getElementById('uh-emoji').textContent = p.e;
+      document.getElementById('uh-zone').textContent = p.z;
+      document.getElementById('uh-name').textContent = p.n;
+      document.getElementById('uh-bio').textContent = p.b;
+      document.getElementById('uh-rem').textContent = UH.length - uhIdx;
+      document.getElementById('uh-card').classList.remove('swipe-left', 'swipe-right');
+    }
+
+    // GYM BENCH PRESS MINI-GAME
+    let gymActive = false, gymPos = 0, gymDir = 1, gymRep = 1, gymHits = 0;
+    function startGymGame() {
+      gameMode = 'minigame'; gymActive = true; gymPos = 0; gymDir = 1; gymRep = 1; gymHits = 0;
+      const mod = document.getElementById('modal-gym'); mod.classList.remove('hidden'); mod.classList.add('flex');
+      document.getElementById('gym-rep').textContent = '1'; document.getElementById('gym-hits').textContent = '0';
+      let last = performance.now();
+      const tick = (now) => {
+        if (!gymActive) return;
+        const dt = Math.min((now - last) / 1000, 0.05); last = now;
+        gymPos += gymDir * (85 + gymRep * 18) * dt;
+        if (gymPos >= 96) { gymPos = 96; gymDir = -1; } if (gymPos <= 0) { gymPos = 0; gymDir = 1; }
+        document.getElementById('gym-cursor').style.left = `${gymPos}%`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    function hitGymLift() {
+      if (!gymActive) return;
+      if (gymPos >= 36 && gymPos <= 62) { gymHits++; AudioSys.good(); document.getElementById('gym-msg').textContent = 'CLEAN REP! 💪'; }
+      else { AudioSys.bad(); document.getElementById('gym-msg').textContent = 'Sloppy form!'; }
+      document.getElementById('gym-hits').textContent = gymHits;
+      if (gymRep >= 3) {
+        gymActive = false;
+        setTimeout(() => {
+          document.getElementById('modal-gym').classList.add('hidden'); document.getElementById('modal-gym').classList.remove('flex');
+          gameMode = 'play';
+          applyDelta({ fitness: 12 + gymHits * 4, sanity: 8, energy: -8 });
+          showBanner('WORKOUT DONE', `+${12 + gymHits * 4} FITNESS`, 'text-rose-400');
+        }, 450);
+      } else { gymRep++; document.getElementById('gym-rep').textContent = gymRep; }
+    }
+
+    // TARA (GYM CRUSH) DIALOGUE
+    function talkToTara() {
+      gameMode = 'story';
+      camShot = { pos: new THREE.Vector3(-21.5, 2.2, 2.4), look: new THREE.Vector3(-24.2, 1.4, 5.6) };
+      document.getElementById('lb-top').classList.add('active'); document.getElementById('lb-bot').classList.add('active');
+      const sc = {
+        tag: 'IRON & CODE GYM',
+        lines: [{ s: 'TARA', t: state.stats.fitness >= 30 ? '"Hey! Seeing you stay consistent lately. How\'s the placement grind going?"' : '"Hey, you\'re in CSE too right? Good luck with the sets!"' }],
+        choices: [
+          { label: 'Flex fake LeetCode stats (Cringe)', delta: { sanity: -5 }, fn: () => { spawnPopup('SHE ROLLED HER EYES', '#f87171'); } },
+          { label: 'Genuine chat: "Just trying to build & stay healthy!"', delta: { sanity: 10, fitness: 4 }, fn: () => { if (state.stats.fitness >= 25) { state.flags.impressedTara = true; showBanner('TARA IMPRESSED!', 'SECRET ENDING PATH OPEN', 'text-pink-400'); } } }
+        ]
+      };
+      dlgLineIdx = 0; renderDialogueLine(sc);
+      document.getElementById('dialogue-overlay').classList.remove('hidden');
+    }
+
+    // PRANA YOGA BREATHING
+    let yogaInt = null;
+    function startYoga() {
+      gameMode = 'minigame';
+      const mod = document.getElementById('modal-yoga'); mod.classList.remove('hidden'); mod.classList.add('flex');
+      let cycles = 0, phase = 0;
+      const ring = document.getElementById('yoga-ring'), lbl = document.getElementById('yoga-phase');
+      const closeYoga = (reward) => {
+        clearInterval(yogaInt); mod.classList.add('hidden'); mod.classList.remove('flex');
+        gameMode = 'play';
+        if (reward) { state.yogaSessions++; state.heat = Math.max(0, state.heat - 1); applyDelta({ sanity: 22, energy: 25 }); showBanner('MIND RESET', '+22 SAN • +25 NRG • -1 HEAT', 'text-teal-300'); AudioSys.fanfare(); }
+      };
+      document.getElementById('yoga-close').onclick = () => closeYoga(cycles >= 1);
+      clearInterval(yogaInt);
+      yogaInt = setInterval(() => {
+        phase += 0.12;
+        const sc = 1 + Math.sin(phase) * 0.42;
+        ring.style.transform = `scale(${sc})`;
+        lbl.textContent = Math.cos(phase) > 0 ? 'Inhale deeply...' : 'Exhale tension...';
+        if (phase >= Math.PI * 2) {
+          phase = 0; cycles++; document.getElementById('yoga-cycles').textContent = cycles;
+          if (cycles >= 3) closeYoga(true);
+        }
+      }, 60);
+    }
+
+    // FINAL INTERVIEW SKILL-CHECK
+    let ivActive = false, ivRound = 1, ivPos = 0, ivDir = 1, ivHits = 0;
+    const IV_QS = [
+      'Q1 (DSA): Optimize this O(n²) loop cleanly under pressure!',
+      'Q2 (System Design): Handle a 10x traffic spike in Bengaluru!',
+      'Q3 (Behavioral): Set boundaries while shipping on deadline!'
+    ];
+    function startFinalInterview() {
+      gameMode = 'minigame'; ivActive = true; ivRound = 1; ivHits = 0; ivPos = 0;
+      const mod = document.getElementById('modal-interview'); mod.classList.remove('hidden'); mod.classList.add('flex');
+      document.getElementById('iv-round').textContent = '1'; document.getElementById('iv-prompt').textContent = IV_QS[0];
+      let last = performance.now();
+      const tick = (now) => {
+        if (!ivActive) return;
+        const dt = Math.min((now - last) / 1000, 0.05); last = now;
+        ivPos += ivDir * (75 + ivRound * 22) * dt;
+        if (ivPos >= 96) { ivPos = 96; ivDir = -1; } if (ivPos <= 0) { ivPos = 0; ivDir = 1; }
+        document.getElementById('iv-cursor').style.left = `${ivPos}%`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    function lockInterview() {
+      if (!ivActive) return;
+      if (ivPos >= 35 && ivPos <= 59) { ivHits++; applyDelta({ placement: 7 }); AudioSys.fanfare(); document.getElementById('iv-feedback').textContent = 'NAILED IT! +7 PLC'; }
+      else { applyDelta({ sanity: -5 }); AudioSys.bad(); document.getElementById('iv-feedback').textContent = 'Missed! -5 SAN'; }
+      if (ivRound >= 3) {
+        ivActive = false;
+        setTimeout(() => { document.getElementById('modal-interview').classList.add('hidden'); document.getElementById('modal-interview').classList.remove('flex'); showEnding(); }, 600);
+      } else { ivRound++; document.getElementById('iv-round').textContent = ivRound; document.getElementById('iv-prompt').textContent = IV_QS[ivRound - 1]; }
+    }
+
+    /*************************************************************************
+     * 7. 6 VISUALIZED 3D ENDINGS & GALLERY
+     *************************************************************************/
+    function showEnding() {
+      gameMode = 'ending'; state.finished = true;
+      localStorage.removeItem(SAVE_KEY);
+      document.getElementById('hud').classList.add('hidden');
+      document.getElementById('world-labels').classList.add('hidden');
+      worldGroup.visible = false; endingGroup.visible = true;
+      while (endingGroup.children.length) endingGroup.remove(endingGroup.children[0]);
+
+      const s = state.stats, f = state.flags;
+      let id, badge, title, story, bCls, bgHex;
+      if (f.impressedTara && s.fitness >= 40 && s.placement >= 55) {
+        id = 'gym'; badge = 'SECRET ENDING'; title = 'GYM BRO & RIZZ REDEMPTION'; bCls = 'text-pink-300 border-pink-400/50 bg-pink-500/20'; bgHex = 0x3b1230;
+        story = 'Aarav didn\'t just fix his GitHub — he fixed his posture, confidence, and life. Celebrating a PPO by the Ulsoor lake sunset with Tara.';
+      } else if (s.projectXP >= 85 && state.techGamesWon >= 2) {
+        id = 'cto'; badge = 'TECH ENDING'; title = 'SERVER SAVIOR / STARTUP CTO'; bCls = 'text-violet-300 border-violet-400/50 bg-violet-500/20'; bgHex = 0x13072b;
+        story = 'After crushing every server outage and debug sprint, a Bengaluru seed fund backs your developer tool. Founder arc officially live.';
+      } else if (s.sanity >= 85 && state.yogaSessions >= 2) {
+        id = 'zen'; badge = 'PEACE ENDING'; title = 'THE ZEN CODER'; bCls = 'text-teal-300 border-teal-400/50 bg-teal-500/20'; bgHex = 0x0b2c2d;
+        story = 'By the quiet lake at sunrise, Aarav ships clean open-source code at his own pace. Zero burnout, total clarity.';
+      } else if (s.placement >= 70 && s.sanity >= 65 && s.cgpa >= 65) {
+        id = 'balanced'; badge = 'TRUE ENDING'; title = 'THE BALANCED ENGINEER'; bCls = 'text-emerald-300 border-emerald-400/50 bg-emerald-500/20'; bgHex = 0x3d2230;
+        story = 'Selected for a paid SDE internship in Bellandur with PPO track. Masala dosas with Vikram under the golden Bengaluru evening sky.';
+      } else if (s.placement >= 75 && s.sanity < 40) {
+        id = 'burnout'; badge = 'HOLLOW VICTORY'; title = 'THE BURNED-OUT ACHIEVER'; bCls = 'text-sky-300 border-sky-400/50 bg-sky-500/20'; bgHex = 0x060b18;
+        story = 'You cracked the high-paying offer everyone chases — sitting alone in a dark PG room, unable to even smile.';
+      } else {
+        id = 'regret'; badge = 'BAD ENDING'; title = "PEOPLE-PLEASER'S REGRET"; bCls = 'text-rose-300 border-rose-400/50 bg-rose-500/20'; bgHex = 0x181c24;
+        story = 'You kept everyone else entertained while your semester slipped away. Updating resumes for off-campus walk-ins in the rain.';
+      }
+
+      if (!meta.endings.includes(id)) meta.endings.push(id);
+      saveMeta();
+
+      // Build 3D ending diorama
+      scene.background = new THREE.Color(bgHex); fogObj.color.setHex(bgHex);
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      fl.rotation.x = -Math.PI / 2; endingGroup.add(fl);
+      const p1 = createAvatar({ shirt: 0x2563eb }); p1.position.set(id === 'balanced' || id === 'gym' ? -1.1 : 0, 0, 0); endingGroup.add(p1);
+      if (id === 'balanced') { const p2 = createAvatar({ shirt: 0x0891b2, glasses: true }); p2.position.set(1.1, 0, 0); endingGroup.add(p2); }
+      if (id === 'gym') { const p2 = createAvatar({ shirt: 0xf472b6, ponytail: true }); p2.position.set(1.1, 0, 0); endingGroup.add(p2); }
+      endingTrophy = new THREE.Mesh(new THREE.OctahedronGeometry(0.85), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.6 }));
+      endingTrophy.position.set(0, 3.0, 0); endingGroup.add(endingTrophy);
+      const g = new THREE.BufferGeometry(), arr = new Float32Array(180 * 3);
+      for (let i = 0; i < 180; i++) { arr[i*3]=(Math.random()-0.5)*10; arr[i*3+1]=Math.random()*6; arr[i*3+2]=(Math.random()-0.5)*10; }
+      g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+      endingParticles = new THREE.Points(g, new THREE.PointsMaterial({ color: id === 'regret' ? 0x93c5fd : 0xfacc15, size: 0.14 }));
+      endingGroup.add(endingParticles);
+
+      document.getElementById('end-badge').textContent = badge;
+      document.getElementById('end-badge').className = `px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase border ${bCls}`;
+      document.getElementById('end-unlocked').textContent = `${meta.endings.length}/6 ENDINGS`;
+      document.getElementById('end-title').textContent = title;
+      document.getElementById('end-story').textContent = story;
+      document.getElementById('end-stats').innerHTML = [['CGPA', s.cgpa], ['PLC', s.placement], ['SAN', s.sanity], ['CASH', '₹' + s.wallet], ['XP', s.projectXP], ['FIT', s.fitness]].map(([k, v]) => `<div class="bg-slate-900/70 rounded-xl p-2 border border-white/10"><div class="text-[9px] font-mono text-slate-400">${k}</div><div class="text-sm font-black text-white">${v}</div></div>`).join('');
+      document.getElementById('end-flags').innerHTML = `<div>Tech Wins: <b>${state.techGamesWon}</b> • Yoga: <b>${state.yogaSessions}</b> • Zepto Streak: <b>${state.zeptoStreak}</b></div><div>Flags: ${Object.entries(f).filter(([,v])=>v).map(([k])=>k).join(', ') || 'none'}</div>`;
+
+      const ov = document.getElementById('ending-overlay'); ov.classList.remove('hidden'); ov.classList.add('flex');
+      AudioSys.fanfare();
+    }
+
+    function openGallery() {
+      const grid = document.getElementById('gallery-grid'); grid.innerHTML = '';
+      ALL_ENDINGS.forEach(e => {
+        const un = meta.endings.includes(e.id);
+        const div = document.createElement('div');
+        div.className = `p-3 rounded-2xl border ${un ? 'bg-white/10 border-amber-400/50' : 'bg-slate-950/60 border-white/10 opacity-60'}`;
+        div.innerHTML = `<div class="text-[9px] font-mono font-bold text-amber-300">${un ? e.badge : 'LOCKED'}</div><div class="text-sm font-extrabold text-white mt-0.5">${un ? e.title : '???'}</div>`;
+        grid.appendChild(div);
+      });
+      const m = document.getElementById('modal-gallery'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+
+    /*************************************************************************
+     * 8. MAIN LOOP & FLOOR SWITCHING
+     *************************************************************************/
+    function setPlayerFloor(bldg, floorIdx) {
+      const y = floorIdx === 0 ? 0 : floorIdx === 1 ? 3.2 : 6.4;
+      if (bldg === 'PG') { aarav.position.set(-9, y, -7.2); state.floorPG = floorIdx; }
+      else { aarav.position.set(9, y, -7.2); state.floorCSE = floorIdx; }
+      walkTarget = null;
+      AudioSys.step();
+    }
+
+    let lastT = 0;
+    function animate(t = 0) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((t - lastT) / 1000, 0.05); lastT = t;
+
+      // Blinking server LEDs
+      serverLEDs.forEach((l, i) => l.visible = Math.sin(t * 0.008 + i * 1.9) > -0.2);
+
+      // Ambient vehicles always driving!
+      vehicles.forEach(v => {
+        if (v.axis === 'x') {
+          v.mesh.position.x += v.dir * v.speed * dt;
+          if (v.mesh.position.x > 40) v.mesh.position.x = -40;
+          if (v.mesh.position.x < -40) v.mesh.position.x = 40;
+        } else {
+          v.mesh.position.z += v.dir * v.speed * dt;
+          if (v.mesh.position.z > 40) v.mesh.position.z = -40;
+          if (v.mesh.position.z < -40) v.mesh.position.z = 40;
+        }
+      });
+
+      // Ambient pedestrians always strolling!
+      pedestrians.forEach(p => {
+        p.mesh.position.x += p.dir * p.speed * dt;
+        if (Math.abs(p.mesh.position.x - p.baseX) > p.range) p.dir *= -1;
+        p.mesh.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        const u = p.mesh.userData; u.phase += dt * 7;
+        u.legL.rotation.x = Math.sin(u.phase) * 0.45; u.legR.rotation.x = -Math.sin(u.phase) * 0.45;
+      });
+
+      if (gameMode === 'ending') {
+        const a = t * 0.00045;
+        camera.position.set(Math.sin(a) * 6.5, 3.2, Math.cos(a) * 6.5);
+        camera.lookAt(0, 1.3, 0);
+        if (endingTrophy) endingTrophy.rotation.y += dt * 1.8;
+        if (endingParticles) endingParticles.rotation.y += dt * 0.25;
+        renderer.render(scene, camera); return;
+      }
+
+      if (gameMode === 'title') {
+        const a = t * 0.00014;
+        camera.position.set(Math.sin(a) * 34, 17, Math.cos(a) * 34);
+        camera.lookAt(0, 2, -2);
+        renderer.render(scene, camera); return;
+      }
+
+      if (gameMode === 'story' && camShot) {
+        camera.position.lerp(camShot.pos, 0.06);
+        camera.lookAt(camShot.look);
+        renderer.render(scene, camera); return;
+      }
+
+      if (gameMode === 'play' && state) {
+        // Movement: Zepto Scooter OR On-Foot Aarav
+        let vx = 0, vz = 0;
+        if (keys['KeyW'] || keys['ArrowUp'] || touchDirs.up) vz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown'] || touchDirs.down) vz += 1;
+        if (keys['KeyA'] || keys['ArrowLeft'] || touchDirs.left) vx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight'] || touchDirs.right) vx += 1;
+
+        if (scooterActive) {
+          aarav.visible = false;
+          if (vz < 0) scooterSpeed = Math.min(18, scooterSpeed + 22 * dt);
+          else if (vz > 0) scooterSpeed = Math.max(-7, scooterSpeed - 20 * dt);
+          else scooterSpeed *= 0.94;
+          if (vx !== 0) scooterGroup.rotation.y -= vx * 2.5 * dt;
+          scooterGroup.position.x = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, scooterGroup.position.x + Math.sin(scooterGroup.rotation.y) * scooterSpeed * dt));
+          scooterGroup.position.z = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, scooterGroup.position.z + Math.cos(scooterGroup.rotation.y) * scooterSpeed * dt));
+          aarav.position.copy(scooterGroup.position);
+
+          // Countdown
+          zeptoTimer -= dt;
+          document.getElementById('zepto-timer').textContent = Math.max(0, zeptoTimer).toFixed(1);
+          if (zeptoTarget && scooterGroup.position.distanceTo(zeptoTarget) < 2.8) {
+            state.zeptoStreak++; meta.bestZepto = Math.max(meta.bestZepto, state.zeptoStreak); saveMeta();
+            const pay = 250 + state.zeptoStreak * 80;
+            applyDelta({ wallet: pay, energy: -8 });
+            showBanner('DELIVERED!', `+₹${pay} • STREAK x${state.zeptoStreak}`, 'text-emerald-400');
+            AudioSys.cash();
+            toggleZeptoScooter(false);
+          } else if (zeptoTimer <= 0) {
+            showBanner('DELIVERY LATE!', '-6 SANITY', 'text-rose-400');
+            applyDelta({ sanity: -6 }); AudioSys.bad(); toggleZeptoScooter(false);
+          }
+        } else {
+          aarav.visible = true;
+          let moving = false;
+          if (vx !== 0 || vz !== 0) { walkTarget = null; const l = Math.hypot(vx, vz); vx /= l; vz /= l; moving = true; }
+          else if (walkTarget) {
+            const dx = walkTarget.x - aarav.position.x, dz = walkTarget.z - aarav.position.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.28) { vx = dx / d; vz = dz / d; moving = true; } else walkTarget = null;
+          }
+          const sprinting = moving && (keys['ShiftLeft'] || keys['ShiftRight']) && state.stats.energy > 4;
+          document.getElementById('speed-lines').style.opacity = sprinting ? '1' : '0';
+          const sp = sprinting ? 11.2 : 6.8;
+          if (moving) {
+            aarav.position.x = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, aarav.position.x + vx * sp * dt));
+            aarav.position.z = Math.max(-WORLD_BOUND, Math.min(WORLD_BOUND, aarav.position.z + vz * sp * dt));
+            aarav.rotation.y = Math.atan2(vx, vz);
+            AudioSys.stepT -= dt; if (AudioSys.stepT <= 0) { AudioSys.step(); AudioSys.stepT = sprinting ? 0.18 : 0.28; }
+          }
+          if (!playerOnGround) {
+            playerVelY -= 24 * dt; aarav.position.y += playerVelY * dt;
+            if (aarav.position.y <= (Math.round(aarav.position.y / 3.2) * 3.2) && playerVelY < 0) {
+              aarav.position.y = Math.max(0, Math.floor(aarav.position.y / 3.2) * 3.2); playerVelY = 0; playerOnGround = true;
+            }
+          }
+          const u = aarav.userData; u.phase += dt * (moving ? (sprinting ? 14 : 10) : 2.5);
+          u.legL.rotation.x = moving ? Math.sin(u.phase) * 0.65 : 0; u.legR.rotation.x = moving ? -Math.sin(u.phase) * 0.65 : 0;
+          u.armL.rotation.x = moving ? -Math.sin(u.phase) * 0.55 : 0; u.armR.rotation.x = moving ? Math.sin(u.phase) * 0.55 : 0;
+        }
+
+        // Update Street Name + Floor Switcher visibility
+        const px = aarav.position.x, pz = aarav.position.z;
+        const inPG = Math.abs(px + 9) < 6 && Math.abs(pz + 9) < 5.5;
+        const inCSE = Math.abs(px - 9) < 6.5 && Math.abs(pz + 9) < 5.5;
+        const fs = document.getElementById('floor-switcher');
+        if (inPG || inCSE) {
+          fs.classList.remove('hidden');
+          document.getElementById('floor-bldg-name').textContent = inPG ? 'PG' : 'CSE';
+          document.getElementById('fl-btn-top').textContent = inPG ? 'R' : '3F';
+        } else fs.classList.add('hidden');
+        document.getElementById('hud-street').textContent =
+          pz < -12 ? 'BELLANDUR / METRO LINE' :
+          px < -18 ? 'KORAMANGALA • GYM' :
+          px > 18 ? (pz > 0 ? 'ULSOOR LAKE • YOGA' : 'INDIRANAGAR • ZEPTO') :
+          'INDIRANAGAR 100FT RD';
+
+        // Prof. Sharma patrolling with vision cone
+        sharma.position.x = 9 + Math.sin(t * 0.0008) * 3.4;
+        sharma.rotation.y = Math.cos(t * 0.0008) > 0 ? Math.PI / 2 : -Math.PI / 2;
+        sharmaCD = Math.max(0, sharmaCD - dt);
+        if (state.heat >= 2 && aarav.position.distanceTo(sharma.position) < 2.1 && sharmaCD <= 0) {
+          sharmaCD = 4.0; state.heat = Math.max(0, state.heat - 1);
+          applyDelta({ cgpa: -4, sanity: -6 }); AudioSys.siren();
+          showBanner('CAUGHT BY HOD', '-4 CGPA • -6 SAN', 'text-red-500');
+        }
+
+        // Interaction Prompt Check (Story Objective OR Side Portals)
+        nearInteract = null;
+        const curStory = STORY[state.storyIdx];
+        if (curStory && aarav.position.distanceTo(curStory.pos) < 3.0) {
+          nearInteract = { type: 'story', label: `${curStory.tag}: INTERACT`, pos: curStory.pos };
+        } else {
+          for (const pt of portals) {
+            if (Math.hypot(px - pt.x, pz - pt.z) < 2.4 && Math.abs(aarav.position.y - pt.y) < 1.8) {
+              nearInteract = { type: 'portal', id: pt.id, label: pt.actionText, pos: new THREE.Vector3(pt.x, pt.y + 2.1, pt.z) };
+              break;
+            }
+          }
+        }
+        const pr = document.getElementById('interact-prompt');
+        if (nearInteract && !scooterActive) {
+          const sp = projectToScreen(nearInteract.pos);
+          pr.style.left = `${sp.x}px`; pr.style.top = `${sp.y}px`;
+          document.getElementById('interact-label').textContent = nearInteract.label;
+          pr.classList.remove('hidden');
+        } else pr.classList.add('hidden');
+
+        // Smooth GTA 3rd-person Chase Camera
+        const pPos = scooterActive ? scooterGroup.position : aarav.position;
+        const pYaw = scooterActive ? scooterGroup.rotation.y : yawOffset;
+        const dist = scooterActive ? 11.5 : 12.2;
+        const hgt = scooterActive ? 5.8 : 6.8;
+        const desired = new THREE.Vector3(pPos.x + Math.sin(pYaw + (scooterActive ? Math.PI : 0)) * dist, pPos.y + hgt, pPos.z + Math.cos(pYaw + (scooterActive ? Math.PI : 0)) * dist);
+        camera.position.lerp(desired, 0.09);
+        camera.lookAt(pPos.x, pPos.y + 1.3, pPos.z);
+
+        // Floating labels
+        labelAnchors.forEach(l => {
+          const p3 = l.obj ? new THREE.Vector3(l.obj.position.x, l.obj.position.y + 2.4, l.obj.position.z) : l.pos;
+          const sc = projectToScreen(p3);
+          if (sc.z < 1 && sc.x > -40 && sc.x < window.innerWidth + 40 && sc.y > -40 && sc.y < window.innerHeight + 40) {
+            l.el.style.display = 'block'; l.el.style.left = `${sc.x}px`; l.el.style.top = `${sc.y}px`;
+          } else l.el.style.display = 'none';
+        });
+
+        drawRadar();
+      }
+      renderer.render(scene, camera);
+    }
+
+    function triggerInteract() {
+      if (!nearInteract || gameMode !== 'play') return;
+      if (nearInteract.type === 'story') startStoryScene(state.storyIdx);
+      else if (nearInteract.id === 'zepto') toggleZeptoScooter(true);
+      else if (nearInteract.id === 'debug') startDebugGame();
+      else if (nearInteract.id === 'server') startServerFix();
+      else if (nearInteract.id === 'commit') startCommitRush();
+      else if (nearInteract.id === 'unhinged') startUnhinged();
+      else if (nearInteract.id === 'gym') startGymGame();
+      else if (nearInteract.id === 'tara') talkToTara();
+      else if (nearInteract.id === 'yoga') startYoga();
+    }
+
+    /*************************************************************************
+     * 9. BOOTSTRAP & EVENT WIRING
+     *************************************************************************/
+    window.addEventListener('DOMContentLoaded', () => {
+      initThree();
+      document.getElementById('meta-end-count').textContent = meta.endings.length;
+      document.getElementById('meta-zepto').textContent = meta.bestZepto;
+      document.getElementById('meta-tech').textContent = meta.techWins;
+      if (localStorage.getItem(SAVE_KEY)) document.getElementById('btn-continue').classList.remove('hidden');
+
+      const begin = (res) => {
+        AudioSys.init(); AudioSys.fanfare();
+        if (res && loadRun()) {} else { state = createInitialState(); localStorage.removeItem(SAVE_KEY); }
+        gameMode = 'play';
+        document.getElementById('title-overlay').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        updateHUD();
+        if (state.storyIdx === 0 && !res) startStoryScene(0);
+      };
+
+      document.getElementById('btn-start').onclick = () => begin(false);
+      document.getElementById('btn-continue').onclick = () => begin(true);
+      document.getElementById('btn-end-replay').onclick = () => location.reload();
+      document.getElementById('btn-menu').onclick = () => { localStorage.removeItem(SAVE_KEY); location.reload(); };
+      document.getElementById('btn-mute').onclick = () => { AudioSys.muted = !AudioSys.muted; document.getElementById('btn-mute').textContent = AudioSys.muted ? '🔇' : '🔊'; };
+      document.getElementById('btn-gallery-open').onclick = openGallery;
+      document.getElementById('btn-gallery-close').onclick = () => { document.getElementById('modal-gallery').classList.add('hidden'); document.getElementById('modal-gallery').classList.remove('flex'); };
+      document.getElementById('interact-prompt').onclick = triggerInteract;
+      document.getElementById('btn-exit-scooter').onclick = () => toggleZeptoScooter(false);
+
+      // GPS Auto-walk to current story objective!
+      document.getElementById('btn-gps').onclick = () => {
+        const cur = STORY[state.storyIdx];
+        if (!cur || scooterActive) return;
+        aarav.position.y = cur.pos.y;
+        walkTarget = cur.pos.clone();
+        spawnPopup('GPS LOCKED ↗', '#38bdf8');
+      };
+
+      // Floor switcher buttons
+      document.querySelectorAll('.fl-btn').forEach(btn => {
+        btn.onclick = () => {
+          const fl = parseInt(btn.dataset.floor, 10);
+          const inPG = Math.abs(aarav.position.x + 9) < 6;
+          setPlayerFloor(inPG ? 'PG' : 'CSE', fl);
+        };
+      });
+
+      // Dialogue Next
+      document.getElementById('dlg-next').onclick = () => {
+        const sc = STORY[state.storyIdx];
+        if (!sc) { document.getElementById('dialogue-overlay').classList.add('hidden'); document.getElementById('lb-top').classList.remove('active'); document.getElementById('lb-bot').classList.remove('active'); camShot = null; gameMode = 'play'; return; }
+        if (dlgLineIdx < sc.lines.length - 1) { dlgLineIdx++; renderDialogueLine(sc); AudioSys.step(); }
+        else finishStoryScene(sc);
+      };
+
+      // Keyboard
+      window.addEventListener('keydown', (e) => {
+        keys[e.code] = true;
+        if (e.code === 'KeyE' && gameMode === 'play') triggerInteract();
+        if (e.code === 'Space') {
+          if (ivActive) { e.preventDefault(); lockInterview(); }
+          else if (gymActive) { e.preventDefault(); hitGymLift(); }
+          else if (scooterActive) { e.preventDefault(); AudioSys.honk(); }
+          else if (gameMode === 'play' && playerOnGround) { e.preventDefault(); playerVelY = 9; playerOnGround = false; AudioSys.step(); }
+        }
+        if (crActive) {
+          if (e.code === 'KeyA' || e.code === 'ArrowLeft') crLane = Math.max(0, crLane - 1);
+          if (e.code === 'KeyS' || e.code === 'ArrowDown') crLane = 1;
+          if (e.code === 'KeyD' || e.code === 'ArrowRight') crLane = Math.min(2, crLane + 1);
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+      // Touch D-Pad
+      document.querySelectorAll('.dpad').forEach(b => {
+        const d = b.dataset.dir;
+        b.addEventListener('pointerdown', (e) => { e.stopPropagation(); touchDirs[d] = true; });
+        b.addEventListener('pointerup', () => touchDirs[d] = false);
+        b.addEventListener('pointerleave', () => touchDirs[d] = false);
+      });
+
+      // Mini-game button hooks
+      document.getElementById('cr-l').onclick = () => crLane = 0;
+      document.getElementById('cr-m').onclick = () => crLane = 1;
+      document.getElementById('cr-r').onclick = () => crLane = 2;
+      document.getElementById('gym-btn').onclick = hitGymLift;
+      document.getElementById('iv-lock').onclick = lockInterview;
+
+      const uhStep = (t) => {
+        if (t === 'peace') {
+          applyDelta({ sanity: 8 }); gameMode = 'play';
+          document.getElementById('modal-unhinged').classList.add('hidden'); document.getElementById('modal-unhinged').classList.remove('flex');
+          return;
+        }
+        AudioSys.bad(); document.getElementById('uh-card').classList.add(t === 'r' ? 'swipe-right' : 'swipe-left');
+        document.getElementById('uh-msg').textContent = t === 'r' ? 'No match. Keep dreaming.' : 'Skipped.';
+        setTimeout(() => {
+          uhIdx++;
+          if (uhIdx < UH.length) showUhCard();
+          else { gameMode = 'play'; document.getElementById('modal-unhinged').classList.add('hidden'); document.getElementById('modal-unhinged').classList.remove('flex'); }
+        }, 230);
+      };
+      document.getElementById('uh-left').onclick = () => uhStep('l');
+      document.getElementById('uh-right').onclick = () => uhStep('r');
+      document.getElementById('uh-peace').onclick = () => uhStep('peace');
+
+      animate();
+    });
+  </script>
+</body>
+</html>
